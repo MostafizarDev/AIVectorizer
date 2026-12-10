@@ -63,6 +63,20 @@ export default function Home() {
   const palette = useMemo(() => Array.from(new Set(shapes.map(s => s.fill).filter(c => c !== "none"))), [shapes]);
   const selected = shapes.find(s => s.id === selectedId);
 
+  function changeVectorMode(next: VectorMode) {
+    setMode(next);
+    if (next === "logo") {
+      setColors(16);
+      setMergeStrength(0);
+    } else if (next === "photo") {
+      setColors(48);
+      setMergeStrength(12);
+    } else {
+      setColors(24);
+      setMergeStrength(22);
+    }
+  }
+
   function commit(next: string) {
     if (!next || next === svg) return;
     setHistory(h => [...h.slice(-39), svg]); setFuture([]); setSvg(next);
@@ -259,7 +273,7 @@ export default function Home() {
 
       {processInfo && <div className="process-info minimal-process-info">{processInfo}</div>}
       <details className="card settings editor-settings minimal-settings"><summary>Advanced settings</summary><div className="settings-heading"><div><h2>Vectorization settings</h2></div><button className="secondary-btn" onClick={reset}><RotateCcw size={13}/> Clear workspace</button></div>
-        <div className="settings-grid"><div className="control"><div className="control-top">Mode</div><div className="mode-switch full"><button className={mode==="logo"?"active":""} onClick={() => setMode("logo")}>Logo</button><button className={mode==="graphic"?"active":""} onClick={() => setMode("graphic")}>Graphic</button><button className={mode==="photo"?"active":""} onClick={() => setMode("photo")}>Photo</button></div></div>
+        <div className="settings-grid"><div className="control"><div className="control-top">Mode</div><div className="mode-switch full"><button className={mode==="logo"?"active":""} onClick={() => changeVectorMode("logo")}>Logo</button><button className={mode==="graphic"?"active":""} onClick={() => changeVectorMode("graphic")}>Graphic</button><button className={mode==="photo"?"active":""} onClick={() => changeVectorMode("photo")}>Photo</button></div></div>
           <div className="control"><div className="control-top"><label htmlFor="upscale">Enhancement upscale</label><output>{upscale}×</output></div><select id="upscale" value={upscale} onChange={e => setUpscale(Number(e.target.value))}><option value={1}>1× · Original size</option><option value={2}>2× · Recommended</option><option value={3}>3× · Maximum detail</option></select><small className="control-hint">Upscaling improves resampling quality, not lost source detail.</small></div>
           <div className="control"><div className="control-top"><label htmlFor="merge">Merge small colors</label><output>{mergeStrength}</output></div><input id="merge" type="range" min="0" max="80" value={mergeStrength} onChange={e => setMergeStrength(Number(e.target.value))}/><small className="control-hint">Higher values merge more small color regions into the main palette. Main colors are preserved.</small></div>
           <div className="control"><div className="control-top"><label htmlFor="colors">Color count</label><output>{colors}</output></div><input id="colors" type="range" min="2" max="64" value={colors} onChange={e => setColors(Number(e.target.value))}/></div>
