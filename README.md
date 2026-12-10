@@ -73,6 +73,14 @@ The interface is browser-based, but vectorization currently runs on a same-origi
 
 For public deployment, configure suitable request/body limits and rate limiting. The Vercel deployment plan and function duration limits should be checked against the expected image sizes and user traffic.
 
+## Master Graphics Engine — development documents
+
+The repository is being extended incrementally toward a combined professional vectorization and screen-print production platform. The current vectorizer remains the starting point; the separation and print-production engines are planned modules, not shipped features yet.
+
+- [Master Engine Architecture](docs/MASTER_ENGINE_ARCHITECTURE.md)
+- [বাংলা Development Roadmap](docs/MASTER_ENGINE_ROADMAP_BN.md)
+- [V1 Scope and Acceptance Criteria](docs/V1_SCOPE.md)
+
 ## License
 
 Project source code: MIT. Third-party packages and model assets retain their respective licenses.
