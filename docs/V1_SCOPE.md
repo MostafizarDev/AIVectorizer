@@ -1,56 +1,76 @@
-# Master Graphics Engine V1 — Scope and Acceptance Criteria
+# Vector Engine V1 — Scope and Acceptance Criteria
 
 ## Product goal
 
-A browser-based professional foundation combining the existing image-to-vector workflow with a first usable screen-print separation workflow.
+A professional browser-based raster-to-vector application. V1 focuses exclusively on vector quality, vector editing foundations and reliable vector export. Screen-print separation is intentionally deferred to a later project phase.
 
-## Included
+## Existing functionality to preserve
 
-### Existing vector workflow to preserve
-- PNG/JPEG/WebP upload within configured limits.
-- Graphic and photo presets.
-- Color count, detail, speckle, corner and current enhancement controls.
-- VTracer SVG generation.
-- Compare/vector/outlines preview.
-- Current SVG recoloring, shape selection, delete/nudge, undo/redo and SVG download.
+- PNG/JPEG/WebP upload with server-side validation and size limits.
+- Graphic and photo vectorization.
+- Sharp-based orientation, Lanczos resampling and palette preparation.
+- VTracer-powered SVG generation.
+- Compare, vector and outlines views.
+- SVG shape selection, recoloring, deletion, nudging, undo/redo and SVG download.
 
-### Vector V1 improvements
-- Extract API parameter validation and image preparation into independently testable modules.
-- SVG output validation and shape/color statistics.
-- Regression fixtures for logo, flat artwork and photo samples.
-- Clear warnings for low resolution, excessive complexity and lossy palette reduction.
+## Current vector improvements in this branch
 
-### Separation V1
-- Spot color palette reduction and plate generation.
-- Index color separation with configurable color count.
-- Channel list with visibility, name and preview color.
-- Composite preview from generated plates.
-- Transparent PNG export for individual plates.
-- Consistent plate dimensions and alignment.
+- Centralized, bounded vector settings parser.
+- Dedicated Logo tracing mode, in addition to Graphic and Photo.
+- Logo mode avoids photo sharpening and dithering, uses tighter geometry settings and defaults to preserving small palette colors.
+- Vector response metadata includes path, shape and color counts.
+- Workspace displays vector output metrics after processing.
 
-## Explicitly out of scope for V1
+## Vector Engine V1 development scope
 
-- Claiming Illustrator-equivalent editing.
-- Native .AI file generation.
-- Fully automatic simulated-process separation.
-- Advanced ICC/ink/substrate calibration.
-- FM/stochastic and hybrid halftone.
-- Automatic perfect underbase for every artwork.
-- Cloud accounts, billing and permanent server-side asset storage.
+### Image preparation
+- EXIF orientation and dimension validation.
+- High-quality resampling with explicit maximum dimensions.
+- Mode-specific image preparation.
+- Palette reduction with predictable settings.
+- Transparency and background behavior documented and tested.
+
+### Vector reconstruction
+- Logo, flat graphic and photo presets.
+- Path and shape statistics.
+- SVG validity and safety checks.
+- Curve/path optimization with measurable complexity.
+- Color-region and small-object controls.
+- Background removal as a separately testable feature.
+- Quality warnings for low-resolution or overly complex input.
+
+### Editing
+- Region selection and recoloring.
+- Layer/region visibility and ordering foundations.
+- Geometry transforms with undo/redo.
+- Progressive path-node editing and grouping after the core is stable.
+
+### Export
+- SVG as the primary editable output.
+- PNG preview export.
+- PDF/EPS compatibility evaluated and validated before being advertised.
+- Export must preserve aspect ratio and document dimensions.
+
+## Explicitly deferred
+
+- Screen-print spot/index/CMYK separation.
+- Halftone, underbase, choke/spread and trapping.
+- Print production sheets and registration marks.
+- Native Adobe Illustrator .AI file generation.
+- Claiming full Illustrator equivalence.
 
 ## Acceptance criteria
 
-1. Existing vectorization works for supported files and settings.
-2. Invalid, oversized and unsupported uploads fail with clear errors.
-3. Spot and Index separation produce deterministic, inspectable channels.
-4. Every plate has the same pixel dimensions and a common origin.
-5. Composite preview can be reconstructed from exported plates and documented ink colors.
-6. PNG exports preserve transparency and exact dimensions.
-7. Long operations do not freeze the workspace UI.
-8. Tests cover parameter limits, empty masks, single-color images, transparency, gradients and large images.
-9. Export metadata reports dimensions and intended physical output settings.
-10. No production-readiness claim is made before prepress and actual print validation.
+1. Existing Graphic and Photo modes continue to work.
+2. Logo mode is selectable and uses a distinct processing profile.
+3. Invalid and oversized uploads return clear errors.
+4. SVG output is valid and its path/shape/color metrics are reported.
+5. The original uploaded image is never overwritten.
+6. Large processing tasks do not freeze the workspace UI; worker migration is a release requirement for fully client-side processing.
+7. A golden fixture set covers logos, flat artwork, line art and photos.
+8. Exported SVGs open correctly in browsers and are checked in Illustrator/Inkscape.
+9. No screen-print feature is presented as available until its own implementation and tests exist.
 
 ## Release gate
 
-V1 can be called a working professional foundation only after automated tests pass, existing vector behavior has no regression, and representative exported separation plates are reviewed in a real prepress workflow.
+V1 is releasable only after automated regression checks, browser testing, representative SVG compatibility checks and performance measurements. Current GitHub commits have not yet been run through a local build or browser test.
