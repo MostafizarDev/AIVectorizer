@@ -10,7 +10,7 @@ A web-based raster-to-vector application focused on editable SVG output.
 - Palette-based color reduction before tracing
 - Configurable near-identical SVG fill-color merging after tracing
 - PNG, JPEG, and WebP upload (20 MB application limit)
-- Graphic and photo tracing presets
+- Logo, graphic and photo tracing presets
 - Adjustable color count, detail, speckle reduction, and tracing corner settings
 - VTracer-powered SVG conversion endpoint
 - Compare, Vector, and Outlines views
@@ -73,13 +73,13 @@ The interface is browser-based, but vectorization currently runs on a same-origi
 
 For public deployment, configure suitable request/body limits and rate limiting. The Vercel deployment plan and function duration limits should be checked against the expected image sizes and user traffic.
 
-## Master Graphics Engine — development documents
+## Professional Vector Engine — development documents
 
-The repository is being extended incrementally toward a combined professional vectorization and screen-print production platform. The current vectorizer remains the starting point; the separation and print-production engines are planned modules, not shipped features yet.
+Current development is focused exclusively on improving the vector engine. Screen-print color separation is deferred until the vector workflow is stable and validated.
 
-- [Master Engine Architecture](docs/MASTER_ENGINE_ARCHITECTURE.md)
-- [বাংলা Development Roadmap](docs/MASTER_ENGINE_ROADMAP_BN.md)
-- [V1 Scope and Acceptance Criteria](docs/V1_SCOPE.md)
+- [Vector Engine Architecture](docs/MASTER_ENGINE_ARCHITECTURE.md)
+- [বাংলা Vector Development Roadmap](docs/MASTER_ENGINE_ROADMAP_BN.md)
+- [Vector V1 Scope and Acceptance Criteria](docs/V1_SCOPE.md)
 
 ## License
 
