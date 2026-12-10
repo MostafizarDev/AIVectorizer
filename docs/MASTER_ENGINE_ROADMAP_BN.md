@@ -1,98 +1,83 @@
-# Master Graphics Engine — উন্নয়ন রোডম্যাপ
+# Vector Engine — বাংলা Development Roadmap
 
-**লক্ষ্য:** Professional Web-based Image-to-Vector ও Screen Print Color Separation Platform।
+**বর্তমান লক্ষ্য:** Professional Image-to-Vector Web Application।  
+**গুরুত্বপূর্ণ সিদ্ধান্ত:** এই পর্যায়ে শুধু Vector Engine উন্নত হবে। Screen Print Color Separation, Halftone, Underbase ও Print Production পরবর্তী আলাদা Phase-এ থাকবে।
 
-## বর্তমান অবস্থা
+## Repository audit থেকে যা নিশ্চিত
 
-AIVectorizer-এ ইতিমধ্যে Next.js, React, TypeScript, VTracer WASM, Sharp এবং SVG editing workspace আছে। তাই নতুন করে শূন্য থেকে শুরু নয়; বর্তমান Vector Engine সংরক্ষণ করে ধাপে ধাপে সম্প্রসারণ করাই সঠিক পথ।
+বর্তমান AIVectorizer-এ Next.js, React, TypeScript, Sharp, VTracer WASM এবং SVG editor রয়েছে। Graphic ও Photo mode, image enhancement, palette reduction, SVG preview/editing এবং SVG download ইতিমধ্যে আছে।
 
-## Phase 0 — Audit ও Foundation
+বর্তমান সীমাবদ্ধতা:
+- Vectorization Next.js Node API route-এ চলে; পুরোপুরি browser-only নয়।
+- Advanced path-node editing, grouping, drag-to-move ও geometry reconstruction এখনো নেই।
+- Logo-specific tracing preset আগে ছিল না।
+- Automated test suite ও golden image benchmark এখনো যাচাই করা হয়নি।
 
-- [x] Repository metadata ও মূল configuration পরীক্ষা
-- [x] README, package.json, main workspace, vector API route, layout ও CSS পরীক্ষা
-- [x] Existing vector processing pipeline শনাক্ত
-- [x] Screen-print processing অনুপস্থিত—এটি নিশ্চিত
-- [x] আলাদা feature branch তৈরি
-- [ ] বাকি component ও deployment configuration audit
-- [ ] baseline build, lint ও regression tests চালানো
+## Phase 1 — Vector Foundation
 
-## Phase 1 — Shared Core
+- [x] Vector-only development branch তৈরি
+- [x] Centralized vector settings parser যোগ
+- [x] Logo / Graphic / Photo mode আলাদা করা
+- [x] Output path, shape ও color metrics response-এ যোগ
+- [x] Workspace-এ processing metrics দেখানো
+- [ ] Local build, lint ও browser regression test
+- [ ] Logo/graphic/photo golden sample set
 
-- Image/document type definitions
-- Color conversion utilities
-- Mask and channel data model
-- Worker message protocol
-- Processing job lifecycle
-- Validation and structured warnings
+## Phase 2 — Image Analysis
 
-**Acceptance:** UI থেকে বিচ্ছিন্নভাবে core functions test করা যাবে।
+- Input dimension ও image quality analysis
+- Transparency/background analysis
+- Edge and region analysis
+- Noise and small-object analysis
+- Color palette diagnostics
+- User-friendly processing warnings
 
-## Phase 2 — Vector Engine Stabilization
+## Phase 3 — Vector Reconstruction Quality
 
-- Existing VTracer adapter আলাদা module-এ নেওয়া
-- Sharp preparation pipeline testable করা
-- SVG validation ও statistics
-- Palette/path quality warnings
-- Regression fixtures
-- Export validation
+- Logo tracing refinement
+- Flat illustration tracing refinement
+- Photo vectorization refinement
+- Bézier/path optimization measurement
+- Duplicate/overlapping region diagnostics
+- SVG validity and complexity checks
 
-**Acceptance:** বর্তমান Graphic ও Photo workflow আগের মতো কাজ করবে এবং test suite-এ regression থাকবে না।
+## Phase 4 — Editing Workspace
 
-## Phase 3 — Screen Print Separation V1
+- Region/layer visibility
+- Layer ordering
+- Better selection and transforms
+- Path node editing
+- Grouping and multi-selection
+- Non-destructive editing history
 
-ক্রম:
-1. Spot color separation
-2. Individual plate preview
-3. Index color separation
-4. Composite preview
-5. Channel rename/reorder/visibility
-6. Transparent PNG plate export
+## Phase 5 — Export & Performance
 
-**Acceptance:** প্রতিটি plate-এর dimension একই, alignment ঠিক এবং composite preview পুনরায় তৈরি করা যাবে।
+- SVG export validation
+- PNG preview export
+- PDF/EPS compatibility investigation and validation
+- Web Worker processing migration
+- Large image memory profiling
+- Browser compatibility testing
 
-## Phase 4 — Print Production
+## Phase 6 — Professional QA
 
-- AM halftone
-- LPI, angle, dot shape ও output DPI
-- Underbase mask
-- Choke/spread
-- Registration marks
-- High-resolution TIFF
-- PDF output sheet
+কমপক্ষে ৩০–৫০টি test artwork:
+- Logo ও brand mark
+- Flat vector-style illustration
+- Line art
+- Complex multi-color graphic
+- Portrait ও photographic image
 
-**Acceptance:** Output dimensions, effective DPI, channel registration ও halftone parameters automated tests-এ যাচাই হবে।
+প্রতিটি test-এ source, expected characteristics, actual SVG, path count, color count, file size এবং manual quality review থাকবে।
 
-## Phase 5 — Workspace Integration
+## পরবর্তী সময়ে
 
-- Vector / Separation workspace modes
-- Layer ও channel panel
-- Before/after preview
-- Non-blocking processing
-- Undo/redo for supported edits
-- Local project save/load
+Vector Engine স্থিতিশীল হওয়ার পরেই Screen Print Color Separation নিয়ে আলাদা development শুরু হবে।
 
-## Phase 6 — Release QA
+## নিয়ম
 
-- ৩০–৫০টি licensed/reference test artwork
-- Logo, flat graphic, photo, dark garment ও light garment test
-- Large image memory test
-- Browser compatibility
-- Export application validation
-- Real screen-print test run
-
-## পরবর্তী সংস্করণ
-
-- Simulated process separation
-- CMYK refinement ও color management
-- FM/stochastic ও hybrid halftone
-- Advanced vector node editing
-- Printer/ink/substrate profiles
-- Batch processing
-
-## Development নীতি
-
-- কোনো fake processing বা inactive button নয়।
-- Existing vector workflow না ভেঙে incremental refactor।
-- প্রতিটি feature-এর unit test ও sample output।
-- unsupported feature UI-তে available বলে দেখানো যাবে না।
-- Print-ready claim করার আগে বাস্তব prepress/press validation আবশ্যক।
+- Existing working Vectorizer নষ্ট করা যাবে না।
+- UI-তে যে feature নেই, সেটিকে আছে বলা যাবে না।
+- প্রতিটি নতুন algorithm benchmark ও regression test পাস করবে।
+- শুধু path count কম হলেই vector quality ভালো—এমন ধরে নেওয়া যাবে না।
+- Print separation এই branch-এর scope নয়।
