@@ -5,6 +5,7 @@ import { ArrowDownToLine, CloudUpload, WandSparkles, ZoomIn, ZoomOut, Maximize, 
 
 type Panel = "background" | "palette" | "regions" | "geometry" | "corners";
 type View = "compare" | "vector" | "outlines";
+type VectorMode = "logo" | "graphic" | "photo";
 const selector = "path,polygon,polyline,rect,circle,ellipse";
 const accepted = ["image/png", "image/jpeg", "image/webp"];
 
@@ -35,7 +36,7 @@ export default function Home() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [sourceUrl, setSourceUrl] = useState("");
-  const [mode, setMode] = useState("graphic");
+  const [mode, setMode] = useState<VectorMode>("graphic");
   const [colors, setColors] = useState(24);
   const [upscale, setUpscale] = useState(2);
   const [mergeStrength, setMergeStrength] = useState(22);
@@ -94,7 +95,10 @@ export default function Home() {
       const processedSize = response.headers.get("X-AV-Processed-Dimensions") || "—";
       const scaleUsed = response.headers.get("X-AV-Upscale-Factor") || "—";
       const mergedColors = response.headers.get("X-AV-Colors-Merged") || "0";
-      setProcessInfo("Source " + originalSize + " → enhanced " + processedSize + " · " + scaleUsed + "× resampling · " + mergedColors + " fill instances merged");
+      const pathCount = response.headers.get("X-AV-Vector-Paths") || "—";
+      const shapeCount = response.headers.get("X-AV-Vector-Shapes") || "—";
+      const outputColors = response.headers.get("X-AV-Vector-Colors") || "—";
+      setProcessInfo("Source " + originalSize + " → enhanced " + processedSize + " · " + scaleUsed + "× resampling · " + pathCount + " paths · " + shapeCount + " shapes · " + outputColors + " colors · " + mergedColors + " fills merged");
       const next = annotate(await response.text());
       const testUrl = URL.createObjectURL(new Blob([next], { type: "image/svg+xml" }));
       try {
@@ -255,7 +259,7 @@ export default function Home() {
 
       {processInfo && <div className="process-info minimal-process-info">{processInfo}</div>}
       <details className="card settings editor-settings minimal-settings"><summary>Advanced settings</summary><div className="settings-heading"><div><h2>Vectorization settings</h2></div><button className="secondary-btn" onClick={reset}><RotateCcw size={13}/> Clear workspace</button></div>
-        <div className="settings-grid"><div className="control"><div className="control-top">Mode</div><div className="mode-switch full"><button className={mode==="graphic"?"active":""} onClick={() => setMode("graphic")}>Graphic</button><button className={mode==="photo"?"active":""} onClick={() => setMode("photo")}>Photo</button></div></div>
+        <div className="settings-grid"><div className="control"><div className="control-top">Mode</div><div className="mode-switch full"><button className={mode==="logo"?"active":""} onClick={() => setMode("logo")}>Logo</button><button className={mode==="graphic"?"active":""} onClick={() => setMode("graphic")}>Graphic</button><button className={mode==="photo"?"active":""} onClick={() => setMode("photo")}>Photo</button></div></div>
           <div className="control"><div className="control-top"><label htmlFor="upscale">Enhancement upscale</label><output>{upscale}×</output></div><select id="upscale" value={upscale} onChange={e => setUpscale(Number(e.target.value))}><option value={1}>1× · Original size</option><option value={2}>2× · Recommended</option><option value={3}>3× · Maximum detail</option></select><small className="control-hint">Upscaling improves resampling quality, not lost source detail.</small></div>
           <div className="control"><div className="control-top"><label htmlFor="merge">Merge small colors</label><output>{mergeStrength}</output></div><input id="merge" type="range" min="0" max="80" value={mergeStrength} onChange={e => setMergeStrength(Number(e.target.value))}/><small className="control-hint">Higher values merge more small color regions into the main palette. Main colors are preserved.</small></div>
           <div className="control"><div className="control-top"><label htmlFor="colors">Color count</label><output>{colors}</output></div><input id="colors" type="range" min="2" max="64" value={colors} onChange={e => setColors(Number(e.target.value))}/></div>
