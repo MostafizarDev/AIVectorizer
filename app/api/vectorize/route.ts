@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { convertBuffer, type Options } from "@visioncortex/vtracer";
 import sharp from "sharp";
+import { parseVectorSettings } from "@/lib/vector-engine/settings";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -18,13 +19,10 @@ export async function POST(request: NextRequest) {
     if (!file.size) return NextResponse.json({ error: "The selected image is empty." }, { status: 400 });
     if (file.size > MAX_BYTES) return NextResponse.json({ error: "Image exceeds the 20 MB limit." }, { status: 413 });
 
-    const mode = form.get("mode") === "photo" ? "photo" : "graphic";
-    const colors = clampNumber(form.get("colors"), mode === "photo" ? 64 : 24, 2, 64);
-    const detail = clampNumber(form.get("detail"), 88, 0, 100);
-    const speckle = clampNumber(form.get("speckle"), 2, 0, 128);
-    const upscale = clampNumber(form.get("upscale"), 2, 1, 3);
-    const mergeStrength = clampNumber(form.get("mergeStrength"), mode === "photo" ? 12 : 22, 0, 80);
-    const corner = String(form.get("corner") || "medium");
+    const settings = parseVectorSettings(form);
+    const { mode, colors, detail, speckle, upscale, mergeStrength, corner } = settings;
+    const isPhoto = mode === "photo";
+    const isLogo = mode === "logo";
 
     // Stage 1: orient, high-quality resampling, and restrained edge enhancement.
     const input = Buffer.from(await file.arrayBuffer());
@@ -48,54 +46,60 @@ export async function POST(request: NextRequest) {
       })
       .toColourspace("srgb");
 
-    // Flat artwork must keep exact color regions. Blur/sharpen creates
-    // transitional pixels along borders, which become unwanted fringe shapes.
-    // Keep graphic edges untouched before deterministic palette assignment.
-    pipeline = mode === "graphic"
-      ? pipeline
-      : pipeline.sharpen({ sigma: 0.45, m1: 0.25, m2: 0.8 });
+    // Flat artwork and logos should retain crisp color boundaries. Sharpening
+    // is reserved for photo mode to avoid creating fringe colors at edges.
+    if (isPhoto) pipeline = pipeline.sharpen({ sigma: 0.45, m1: 0.25, m2: 0.8 });
 
-    // Stage 2: reduce near-duplicate colors before tracing.
+    // Stage 2: reduce near-duplicate colors before tracing. Logo mode avoids
+    // dithering and defaults to no post-trace color merging to protect brand colors.
     const prepared = await pipeline.png({
       palette: true,
       colours: colors,
       quality: 100,
       effort: 7,
-      dither: mode === "photo" ? 0.65 : 0
+      dither: isPhoto ? 0.65 : 0
     }).toBuffer();
 
     const preparedMeta = await sharp(prepared).metadata();
-    const layerDifference = mode === "photo"
+    const layerDifference = isPhoto
       ? Math.round(24 - (detail / 100) * 20)
-      : Math.round(48 - (detail / 100) * 40);
+      : isLogo
+        ? Math.round(36 - (detail / 100) * 32)
+        : Math.round(48 - (detail / 100) * 40);
 
-    // Stage 3: trace the enhanced, palette-reduced PNG.
+    // Stage 3: trace with mode-specific settings.
     const options: Options = {
-      preset: mode === "photo" ? "photo" : "poster",
+      preset: isPhoto ? "photo" : "poster",
       clustering: "color-cluster",
-      hierarchical: mode === "photo" ? "stacked" : "cutout",
+      hierarchical: isPhoto ? "stacked" : "cutout",
       mode: "spline",
-      filterSpeckle: mode === "photo" ? speckle : Math.max(speckle, 4),
-      colorPrecision: mode === "photo" ? 8 : 7,
+      filterSpeckle: isPhoto ? speckle : isLogo ? Math.max(speckle, 2) : Math.max(speckle, 4),
+      colorPrecision: isPhoto ? 8 : 7,
       layerDifference,
       cornerThreshold: corner === "sharp" ? 35 : corner === "smooth" ? 110 : 78,
-      lengthThreshold: mode === "photo" ? 4 : 8,
+      lengthThreshold: isPhoto ? 4 : isLogo ? 3 : 8,
       maxIterations: 12,
-      spliceThreshold: mode === "photo" ? 45 : 60,
-      simplify: mode === "photo"
+      spliceThreshold: isPhoto ? 45 : isLogo ? 50 : 60,
+      simplify: isPhoto
         ? (detail >= 85 ? 0.5 : detail >= 60 ? 1 : 1.8)
-        : (detail >= 85 ? 0.65 : detail >= 60 ? 0.9 : 1.2),
+        : isLogo
+          ? (detail >= 85 ? 0.25 : detail >= 60 ? 0.45 : 0.75)
+          : (detail >= 85 ? 0.65 : detail >= 60 ? 0.9 : 1.2),
       maxColors: colors,
       optimize: 2,
-      pathPrecision: 3
+      pathPrecision: isLogo ? 4 : 3
     };
 
     let svg = convertBuffer(new Uint8Array(prepared), options);
     if (!svg.includes("<svg")) throw new Error("The vector engine returned an invalid SVG document.");
 
-    // Stage 4: merge visually similar solid fills in the resulting SVG.
+    // Stage 4: merge visually similar solid fills only when requested.
     const merged = mergeSimilarFills(svg, mergeStrength);
     svg = merged.svg;
+
+    const pathCount = (svg.match(/<path\b/g) || []).length;
+    const shapeCount = (svg.match(/<(?:path|polygon|polyline|rect|circle|ellipse)\b/g) || []).length;
+    const colorCount = new Set(Array.from(svg.matchAll(/\sfill=["'](#[0-9a-fA-F]{6})["']/g), match => match[1].toLowerCase())).size;
 
     return new NextResponse(svg, {
       headers: {
@@ -105,18 +109,17 @@ export async function POST(request: NextRequest) {
         "X-AV-Original-Dimensions": originalWidth + "x" + originalHeight,
         "X-AV-Processed-Dimensions": (preparedMeta.width || 0) + "x" + (preparedMeta.height || 0),
         "X-AV-Upscale-Factor": scale.toFixed(2),
-        "X-AV-Colors-Merged": String(merged.mergedCount)
+        "X-AV-Colors-Merged": String(merged.mergedCount),
+        "X-AV-Vector-Paths": String(pathCount),
+        "X-AV-Vector-Shapes": String(shapeCount),
+        "X-AV-Vector-Colors": String(colorCount),
+        "X-AV-Mode": mode
       }
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Vectorization failed.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
-}
-
-function clampNumber(value: FormDataEntryValue | null, fallback: number, min: number, max: number) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? Math.min(max, Math.max(min, Math.round(parsed))) : fallback;
 }
 
 function mergeSimilarFills(svg: string, strength: number) {
