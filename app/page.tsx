@@ -269,6 +269,36 @@ export default function Home() {
           {error && <div className="error editor-error">{error}</div>}
           <div className="canvas-status"><span>{svg ? shapes.length+" shapes" : "No vector yet"}</span><span>{selected ? "Selected "+selected.tag+" #"+selected.id : "Click a vector shape to select it"}</span><span>{Math.round(zoom*100)}%</span></div>
         </section>
+
+        <aside className="settings-sidebar">
+          <div className="settings-tabs"><span className="settings-tab active"><Sparkles size={14}/> Vector settings</span><span className="settings-tab muted"><ShieldCheck size={14}/> Image info</span></div>
+          <div className="settings-section">
+            <div className="settings-section-heading"><strong>Vector mode</strong><span>Choose a profile</span></div>
+            <div className="mode-cards">
+              <button className={mode==="logo"?"selected":""} onClick={() => changeVectorMode("logo")}><Layers3 size={19}/><b>Logo</b><small>Clean edges</small></button>
+              <button className={mode==="graphic"?"selected":""} onClick={() => changeVectorMode("graphic")}><ImageIcon size={19}/><b>Graphic</b><small>Balanced</small></button>
+              <button className={mode==="photo"?"selected":""} onClick={() => changeVectorMode("photo")}><Shapes size={19}/><b>Photo</b><small>More tones</small></button>
+            </div>
+          </div>
+          <div className="settings-section settings-controls">
+            <div className="settings-section-heading"><strong>Color & detail</strong><span>Fine-tune output</span></div>
+            <label className="setting-label" htmlFor="side-colors"><span>Color count</span><output>{colors}</output></label>
+            <input className="setting-range" id="side-colors" type="range" min="2" max="64" value={colors} onChange={e => setColors(Number(e.target.value))}/>
+            <label className="setting-label" htmlFor="side-detail"><span>Detail level</span><output>{detail}%</output></label>
+            <input className="setting-range" id="side-detail" type="range" min="0" max="100" value={detail} onChange={e => setDetail(Number(e.target.value))}/>
+            <label className="setting-label" htmlFor="side-speckle"><span>Noise reduction</span><output>{speckle}</output></label>
+            <input className="setting-range" id="side-speckle" type="range" min="0" max="20" value={speckle} onChange={e => setSpeckle(Number(e.target.value))}/>
+            <label className="setting-label" htmlFor="side-merge"><span>Merge small colors</span><output>{mergeStrength}</output></label>
+            <input className="setting-range" id="side-merge" type="range" min="0" max="80" value={mergeStrength} onChange={e => setMergeStrength(Number(e.target.value))}/>
+            <label className="setting-label" htmlFor="side-upscale"><span>Enhancement upscale</span></label>
+            <select className="setting-select" id="side-upscale" value={upscale} onChange={e => setUpscale(Number(e.target.value))}><option value={1}>1× · Original size</option><option value={2}>2× · Recommended</option><option value={3}>3× · Maximum detail</option></select>
+            <label className="setting-label" htmlFor="side-corner"><span>Tracing corners</span></label>
+            <select className="setting-select" id="side-corner" value={corner} onChange={e => setCorner(e.target.value)}><option value="sharp">Sharp</option><option value="medium">Balanced</option><option value="smooth">Smooth</option></select>
+          </div>
+          <div className="settings-section settings-tips"><strong><ShieldCheck size={15}/> Quick tip</strong><p>Start with the recommended mode. Increase detail for complex artwork, or reduce colors for simpler logos.</p></div>
+          <button className="settings-run-button" onClick={vectorize} disabled={busy}>{busy ? <><LoaderCircle size={16}/> Processing…</> : <><Sparkles size={16}/> Vectorize image</>}</button>
+          <button className="settings-reset-button" onClick={reset}><RotateCcw size={13}/> Clear workspace</button>
+        </aside>
       </div>
 
       {processInfo && <div className="process-info minimal-process-info">{processInfo}</div>}
