@@ -46,6 +46,11 @@ export default function Home() {
   const [detail, setDetail] = useState(88);
   const [speckle, setSpeckle] = useState(2);
   const [corner, setCorner] = useState("medium");
+  const [smoothness, setSmoothness] = useState(55);
+  const [denoise, setDenoise] = useState(true);
+  const [mergeSimilar, setMergeSimilar] = useState(true);
+  const [keepSmallDetails, setKeepSmallDetails] = useState(true);
+  const [straightenLines, setStraightenLines] = useState(true);
   const [svg, setSvg] = useState("");
   const [history, setHistory] = useState<string[]>([]);
   const [future, setFuture] = useState<string[]>([]);
@@ -129,6 +134,9 @@ export default function Home() {
       data.append("file", file); data.append("mode", mode); data.append("colors", String(colors));
       data.append("detail", String(detail)); data.append("speckle", String(speckle)); data.append("corner", corner);
       data.append("upscale", String(upscale)); data.append("mergeStrength", String(mergeStrength));
+      data.append("smoothness", String(smoothness));
+      data.append("denoise", String(denoise)); data.append("mergeSimilar", String(mergeSimilar));
+      data.append("keepSmallDetails", String(keepSmallDetails)); data.append("straightenLines", String(straightenLines));
       const response = await fetch("/api/vectorize", { method: "POST", body: data });
       if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.error || "Vectorization failed."); }
       const originalSize = response.headers.get("X-AV-Original-Dimensions") || "—";
@@ -337,11 +345,19 @@ export default function Home() {
             <label className="setting-label" htmlFor="side-merge"><span>Merge small colors</span><output>{mergeStrength}</output></label>
             <input className="setting-range" id="side-merge" type="range" min="0" max="80" value={mergeStrength} onChange={e => setMergeStrength(Number(e.target.value))}/>
             <label className="setting-label" htmlFor="side-upscale"><span>Enhancement upscale</span></label>
-            <select className="setting-select" id="side-upscale" value={upscale} onChange={e => setUpscale(Number(e.target.value))}><option value={1}>1× · Original size</option><option value={2}>2× · Recommended</option><option value={3}>3× · Maximum detail</option></select>
+            <select className="setting-select" id="side-upscale" value={upscale} onChange={e => setUpscale(Number(e.target.value))}><option value={1}>1× · Original size</option><option value={2}>2× · Recommended</option><option value={3}>3× · High quality</option><option value={4}>4× · Maximum (4096 px cap)</option></select>
+            <label className="setting-label" htmlFor="side-smooth"><span>Geometry smoothness</span><output>{smoothness}%</output></label>
+            <input className="setting-range" id="side-smooth" type="range" min="0" max="100" value={smoothness} onChange={e => setSmoothness(Number(e.target.value))}/>
+            <div className="setting-switches">
+              <label><input type="checkbox" checked={denoise} onChange={e => setDenoise(e.target.checked)}/> <span>Bitmap denoise</span></label>
+              <label><input type="checkbox" checked={mergeSimilar} onChange={e => setMergeSimilar(e.target.checked)}/> <span>Merge similar colors</span></label>
+              <label><input type="checkbox" checked={keepSmallDetails} onChange={e => setKeepSmallDetails(e.target.checked)}/> <span>Preserve small details</span></label>
+              <label><input type="checkbox" checked={straightenLines} onChange={e => setStraightenLines(e.target.checked)} disabled={mode==="photo"}/> <span>Straighten logo / graphic lines</span></label>
+            </div>
             <label className="setting-label" htmlFor="side-corner"><span>Tracing corners</span></label>
             <select className="setting-select" id="side-corner" value={corner} onChange={e => setCorner(e.target.value)}><option value="sharp">Sharp</option><option value="medium">Balanced</option><option value="smooth">Smooth</option></select>
           </div>
-          <div className="settings-section settings-tips"><strong><ShieldCheck size={15}/> Quick tip</strong><p>Start with the recommended mode. Increase detail for complex artwork, or reduce colors for simpler logos.</p></div>
+          <div className="settings-section settings-tips"><strong><ShieldCheck size={15}/> Quick tip</strong><p>For logos and flat graphics, enable line fitting and similar-color merging. Keep small details on when fine features matter.</p></div>
           <button className="settings-run-button" onClick={vectorize} disabled={busy}>{busy ? <><LoaderCircle size={16}/> Processing…</> : <><Sparkles size={16}/> Vectorize image</>}</button>
           <button className="settings-reset-button" onClick={reset}><RotateCcw size={13}/> Clear workspace</button>
         </aside>
