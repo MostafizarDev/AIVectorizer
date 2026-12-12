@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
     if (file.size > MAX_BYTES) return NextResponse.json({ error: "Image exceeds the 20 MB limit." }, { status: 413 });
 
     const settings = parseVectorSettings(form);
-    const { mode, colors, detail, speckle, upscale, mergeStrength, corner } = settings;
+    const { mode, colors, detail, speckle, upscale, mergeStrength, corner, smoothness, denoise, mergeSimilar, keepSmallDetails, straightenLines } = settings;
     const isPhoto = mode === "photo";
     const isLogo = mode === "logo";
 
@@ -48,6 +48,7 @@ export async function POST(request: NextRequest) {
 
     // Flat artwork and logos should retain crisp color boundaries. Sharpening
     // is reserved for photo mode to avoid creating fringe colors at edges.
+    if (denoise) pipeline = pipeline.median(3);
     if (isPhoto) pipeline = pipeline.sharpen({ sigma: 0.45, m1: 0.25, m2: 0.8 });
 
     // Stage 2: reduce near-duplicate colors before tracing. Logo mode avoids
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
       preset: isPhoto ? "photo" : "poster",
       clustering: "color-cluster",
       hierarchical: isPhoto ? "stacked" : "cutout",
-      mode: "spline",
+      mode: straightenLines && !isPhoto ? "polygon" : "spline",
       filterSpeckle: isPhoto ? speckle : isLogo ? Math.max(speckle, 2) : Math.max(speckle, 4),
       colorPrecision: isPhoto ? 8 : 7,
       layerDifference,
@@ -82,9 +83,9 @@ export async function POST(request: NextRequest) {
       spliceThreshold: isPhoto ? 45 : isLogo ? 50 : 60,
       simplify: isPhoto
         ? (detail >= 85 ? 0.5 : detail >= 60 ? 1 : 1.8)
-        : isLogo
+        : Math.min(2.5, (isLogo
           ? (detail >= 85 ? 0.25 : detail >= 60 ? 0.45 : 0.75)
-          : (detail >= 85 ? 0.65 : detail >= 60 ? 0.9 : 1.2),
+          : (detail >= 85 ? 0.65 : detail >= 60 ? 0.9 : 1.2)) + (smoothness / 100) * 0.65),
       maxColors: colors,
       optimize: 2,
       pathPrecision: isLogo ? 4 : 3
@@ -94,7 +95,7 @@ export async function POST(request: NextRequest) {
     if (!svg.includes("<svg")) throw new Error("The vector engine returned an invalid SVG document.");
 
     // Stage 4: merge visually similar solid fills only when requested.
-    const merged = mergeSimilarFills(svg, mergeStrength);
+    const merged = mergeSimilar ? mergeSimilarFills(svg, mergeStrength, keepSmallDetails) : { svg, mergedCount: 0 };
     svg = merged.svg;
 
     const pathCount = (svg.match(/<path\b/g) || []).length;
@@ -113,7 +114,10 @@ export async function POST(request: NextRequest) {
         "X-AV-Vector-Paths": String(pathCount),
         "X-AV-Vector-Shapes": String(shapeCount),
         "X-AV-Vector-Colors": String(colorCount),
-        "X-AV-Mode": mode
+        "X-AV-Mode": mode,
+        "X-AV-Trace-Fit": straightenLines && !isPhoto ? "polygon" : "spline",
+        "X-AV-Denoise": String(denoise),
+        "X-AV-Smoothness": String(smoothness)
       }
     });
   } catch (error) {
@@ -122,12 +126,8 @@ export async function POST(request: NextRequest) {
   }
 }
 
-function mergeSimilarFills(svg: string, strength: number) {
+function mergeSimilarFills(svg: string, strength: number, keepSmallDetails: boolean) {
   if (strength <= 0) return { svg, mergedCount: 0 };
-
-  // Count how often each fill is used. Frequently used colors are the
-  // artwork's main palette and are protected; only low-frequency colors
-  // are candidates for merging.
   const matches = Array.from(svg.matchAll(/<[^>]+\sfill=["'](#[0-9a-fA-F]{6})["'][^>]*>/g));
   const counts = new Map<string, number>();
   for (const match of matches) {
@@ -136,32 +136,22 @@ function mergeSimilarFills(svg: string, strength: number) {
   }
   const ranked = Array.from(counts, ([color, count]) => ({ color, count, rgb: hexToRgb(color) }))
     .sort((a, b) => b.count - a.count);
-  if (ranked.length < 3) return { svg, mergedCount: 0 };
-
-  const totalShapes = ranked.reduce((sum, item) => sum + item.count, 0);
-  // 0–80 slider maps to 0–8% of shape occurrences. Default 22 = 2.2%.
-  const smallColorLimit = totalShapes * (strength / 1000);
-  const protectedColors = ranked.filter((item, index) =>
-    index < 2 || item.count >= smallColorLimit
-  );
-  const minorColors = ranked.filter(item => !protectedColors.includes(item));
+  if (ranked.length < 2) return { svg, mergedCount: 0 };
+  const threshold = 5 + strength * (keepSmallDetails ? 0.48 : 1.05);
+  const representatives: typeof ranked = [];
   const replacements = new Map<string, string>();
-
-  for (const minor of minorColors) {
-    let nearest = protectedColors[0];
+  for (const item of ranked) {
+    let nearest: (typeof ranked)[number] | undefined;
     let nearestDistance = Number.POSITIVE_INFINITY;
-    for (const major of protectedColors) {
-      const distance = colorDistance(minor.rgb, major.rgb);
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
-        nearest = major;
-      }
+    for (const candidate of representatives) {
+      const distance = colorDistance(item.rgb, candidate.rgb);
+      if (distance < nearestDistance) { nearestDistance = distance; nearest = candidate; }
     }
-    // Avoid turning a genuinely different accent color into an unrelated
-    // main color. Similar small shades are merged; distinct colors survive.
-    if (nearestDistance <= 105) replacements.set(minor.color, nearest.color);
+    const isTinyRegion = item.count <= Math.max(1, Math.floor(ranked[0].count * 0.015));
+    const mayMerge = nearest && nearestDistance <= threshold && (!keepSmallDetails || isTinyRegion || item.count < ranked[0].count);
+    if (mayMerge && nearest) replacements.set(item.color, nearest.color);
+    else representatives.push(item);
   }
-
   let mergedCount = 0;
   const output = svg.replace(/(\sfill=)(["'])(#[0-9a-fA-F]{6})\2/g,
     (whole, prefix: string, quote: string, color: string) => {
