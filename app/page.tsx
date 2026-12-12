@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, DragEvent, MouseEvent, WheelEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, DragEvent, MouseEvent, PointerEvent as ReactPointerEvent, WheelEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownToLine, CloudUpload, WandSparkles, ZoomIn, ZoomOut, Maximize, Undo2, Redo2, Palette, Layers3, Image as ImageIcon, Shapes, ScanLine, Trash2, Sparkles, LoaderCircle, RotateCcw, ShieldCheck } from "lucide-react";
 
 type Panel = "background" | "palette" | "regions" | "geometry" | "corners";
@@ -34,6 +34,8 @@ function readShapes(svg: string) {
 export default function Home() {
   const inputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const panStartRef = useRef<{ pointerId: number; x: number; y: number; originX: number; originY: number } | null>(null);
+  const suppressClickRef = useRef(false);
   const [file, setFile] = useState<File | null>(null);
   const [sourceUrl, setSourceUrl] = useState("");
   const [mode, setMode] = useState<VectorMode>("graphic");
@@ -52,6 +54,9 @@ export default function Home() {
   const [selectedId, setSelectedId] = useState("");
   const [zoom, setZoom] = useState(1);
   const [zoomOrigin, setZoomOrigin] = useState("center center");
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [spacePressed, setSpacePressed] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
   const [bg, setBg] = useState("checker");
   const [cornerStyle, setCornerStyle] = useState("round");
   const [busy, setBusy] = useState(false);
@@ -59,6 +64,27 @@ export default function Home() {
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl); }, [sourceUrl]);
+
+  useEffect(() => {
+    const isTyping = (target: EventTarget | null) => {
+      const element = target as HTMLElement | null;
+      return !!element?.closest?.("input, textarea, select, [contenteditable='true']");
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || isTyping(event.target)) return;
+      event.preventDefault(); setSpacePressed(true);
+    };
+    const onKeyUp = (event: KeyboardEvent) => { if (event.code === "Space") setSpacePressed(false); };
+    const onWindowBlur = () => { setSpacePressed(false); setIsPanning(false); panStartRef.current = null; };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onWindowBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onWindowBlur);
+    };
+  }, []);
   const shapes = useMemo(() => { try { return readShapes(svg); } catch { return []; } }, [svg]);
   const palette = useMemo(() => Array.from(new Set(shapes.map(s => s.fill).filter(c => c !== "none"))), [shapes]);
   const selected = shapes.find(s => s.id === selectedId);
@@ -119,7 +145,7 @@ export default function Home() {
         const image = new Image();
         await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error("SVG preview failed to load.")); image.src = testUrl; });
       } finally { URL.revokeObjectURL(testUrl); }
-      setSvg(next); setHistory([]); setFuture([]); setView("vector"); setZoom(1); setSelectedId("");
+      setSvg(next); setHistory([]); setFuture([]); setView("vector"); setZoom(1); setPan({ x: 0, y: 0 }); setSelectedId("");
     } catch (e) { setError(e instanceof Error ? e.message : "Vectorization failed."); }
     finally { setBusy(false); }
   }
@@ -189,6 +215,7 @@ export default function Home() {
     setZoom(z => Math.max(0.1, Math.min(5, Number((z * factor).toFixed(3)))));
   }
   function fitToScreen() {
+    setPan({ x: 0, y: 0 }); setZoomOrigin("center center");
     if (!svg || !canvasRef.current) { setZoom(1); return; }
     try {
       const root = parse(svg).documentElement;
@@ -201,10 +228,28 @@ export default function Home() {
     } catch { setZoom(1); }
   }
   function reset() {
-    setFile(null); setSvg(""); setHistory([]); setFuture([]); setError(""); setSelectedId(""); setZoom(1); setProcessInfo("");
+    setFile(null); setSvg(""); setHistory([]); setFuture([]); setError(""); setSelectedId(""); setZoom(1); setPan({ x: 0, y: 0 }); setProcessInfo("");
     setSourceUrl(old => { if (old) URL.revokeObjectURL(old); return ""; });
   }
+  function startPan(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!(spacePressed || e.button === 1)) return;
+    e.preventDefault();
+    panStartRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, originX: pan.x, originY: pan.y };
+    suppressClickRef.current = true; setIsPanning(true); e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function movePan(e: ReactPointerEvent<HTMLDivElement>) {
+    const start = panStartRef.current;
+    if (!start || start.pointerId !== e.pointerId) return;
+    setPan({ x: start.originX + e.clientX - start.x, y: start.originY + e.clientY - start.y });
+  }
+  function stopPan(e: ReactPointerEvent<HTMLDivElement>) {
+    if (panStartRef.current?.pointerId !== e.pointerId) return;
+    panStartRef.current = null; setIsPanning(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+  }
   function selectShape(e: MouseEvent<HTMLDivElement>) {
+    if (suppressClickRef.current) { suppressClickRef.current = false; return; }
     const target = e.target as Element;
     const shape = target.closest?.("[data-av-id]");
     setSelectedId(shape?.getAttribute("data-av-id") || "");
@@ -261,9 +306,10 @@ export default function Home() {
 
         <section className="editor-canvas-area">
           {!file ? <div className={"upload-zone editor-upload "+(dragging?"dragging":"")} onDragOver={e => {e.preventDefault();setDragging(true);}} onDragLeave={() => setDragging(false)} onDrop={onDrop}><div className="upload-icon"><CloudUpload size={27}/></div><h3>Drop your image here</h3><p>PNG, JPG or WebP · Up to 20 MB</p><button className="primary-btn" onClick={() => inputRef.current?.click()}>Choose image</button></div> :
-            <div ref={canvasRef} className={"editor-canvas "+bg} onClick={selectShape} onWheel={zoomAtPointer}>
-              {view==="compare" ? <div className="compare-panes"><div><span className="canvas-label">Original</span><img src={sourceUrl} alt="Original artwork" style={{transform:"scale("+zoom+")",transformOrigin:zoomOrigin}}/></div><div><span className="canvas-label">Vector</span>{svg ? <div className="svg-stage" style={{transform:"scale("+zoom+")",transformOrigin:zoomOrigin}} dangerouslySetInnerHTML={{__html:renderedSvg}}/> : <div className="empty-vector">Vectorize image to see result</div>}</div></div> :
-              svg ? <div className={"svg-stage "+(view==="outlines"?"outlines":"")} style={{transform:"scale("+zoom+")"}} dangerouslySetInnerHTML={{__html:renderedSvg}}/> : <div className="empty-vector">Click Vectorize image to create SVG.</div>}
+            <div ref={canvasRef} className={"editor-canvas "+bg+(isPanning?" is-panning":"")+(spacePressed?" space-pan-ready":"")} onClick={selectShape} onWheel={zoomAtPointer} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={stopPan} onPointerCancel={stopPan}>
+              {view==="compare" ? <div className="compare-panes" style={{transform:"translate("+pan.x+"px,"+pan.y+"px)"}}><div><span className="canvas-label">Original</span><img src={sourceUrl} alt="Original artwork" style={{transform:"scale("+zoom+")",transformOrigin:zoomOrigin}}/></div><div><span className="canvas-label">Vector</span>{svg ? <div className="svg-stage" style={{transform:"scale("+zoom+")",transformOrigin:zoomOrigin}} dangerouslySetInnerHTML={{__html:renderedSvg}}/> : <div className="empty-vector">Vectorize image to see result</div>}</div></div> :
+              svg ? <div className={"svg-stage "+(view==="outlines"?"outlines":"")} style={{transform:"translate("+pan.x+"px,"+pan.y+"px) scale("+zoom+")"}} dangerouslySetInnerHTML={{__html:renderedSvg}}/> : <div className="empty-vector">Click Vectorize image to create SVG.</div>}
+              {svg && <div className="pan-hint"><kbd>Space</kbd> + drag to move · Scroll to zoom</div>}
             </div>}
           {busy && <div className="processing-overlay"><LoaderCircle className="spin" size={22}/> Vectorizing artwork…</div>}
           {error && <div className="error editor-error">{error}</div>}
