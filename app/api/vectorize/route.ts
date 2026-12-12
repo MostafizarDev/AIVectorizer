@@ -148,7 +148,7 @@ function mergeSimilarFills(svg: string, strength: number, keepSmallDetails: bool
       if (distance < nearestDistance) { nearestDistance = distance; nearest = candidate; }
     }
     const isTinyRegion = item.count <= Math.max(1, Math.floor(ranked[0].count * 0.015));
-    const mayMerge = nearest && nearestDistance <= threshold && (!keepSmallDetails || isTinyRegion || item.count < ranked[0].count);
+    const mayMerge = nearest && nearestDistance <= threshold && (!keepSmallDetails || !isTinyRegion) && item.count < ranked[0].count;
     if (mayMerge && nearest) replacements.set(item.color, nearest.color);
     else representatives.push(item);
   }
