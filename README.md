@@ -6,7 +6,11 @@ A web-based raster-to-vector application focused on editable SVG output.
 
 - Redesigned responsive vector studio workspace
 - Server-side image enhancement pipeline using Sharp
-- Optional 1×, 2×, and 3× Lanczos resampling (bounded to a 4096 px maximum side)
+- Optional 1×–4× Lanczos resampling (bounded to a 4096 px maximum side; resampling does not invent missing source detail)
+- Optional 3×3 median bitmap denoising before palette reduction
+- Similar-fill consolidation with a configurable color-distance threshold and small-detail protection
+- Polygon curve fitting for straighter logo/graphic edges; spline fitting remains available for photos
+- Adjustable geometry smoothness, denoise, color merge and small-detail preservation controls
 - Palette-based color reduction before tracing
 - Configurable near-identical SVG fill-color merging after tracing
 - PNG, JPEG, and WebP upload (20 MB application limit)
@@ -23,7 +27,7 @@ A web-based raster-to-vector application focused on editable SVG output.
 
 ## Image enhancement pipeline
 
-The API auto-orients the uploaded raster, resamples it with Lanczos3, applies restrained sharpening, quantizes the raster to the selected palette size, runs VTracer, then merges close solid hex fill colors using a configurable RGB-distance threshold. This is deterministic image processing, not AI super-resolution: it can improve resampling and reduce palette noise, but cannot reconstruct detail that was never present in the source. Strong color merging can remove subtle shading, so use lower values for portraits and photos.
+The API auto-orients the uploaded raster, optionally applies a 3×3 median filter, resamples it with Lanczos3, applies restrained sharpening in photo mode, quantizes the raster to the selected palette size, and runs VTracer. Logo/graphic jobs can use polygon fitting for straighter segments; photo jobs retain spline fitting. A post-trace palette pass can consolidate similar solid hex fills while protecting tiny regions when Keep Small Details is enabled. This remains deterministic image processing, not an AI super-resolution model: upscaling improves sampling dimensions but cannot reconstruct detail absent from the source. Aggressive denoising or color merging can remove intentional details, so inspect the result before export.
 
 ## Editor limitations
 
