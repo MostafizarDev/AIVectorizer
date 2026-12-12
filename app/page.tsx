@@ -57,6 +57,9 @@ export default function Home() {
   const [view, setView] = useState<View>("compare");
   const [panel, setPanel] = useState<Panel>("palette");
   const [selectedId, setSelectedId] = useState("");
+  const [mergeSource, setMergeSource] = useState("");
+  const [mergeTarget, setMergeTarget] = useState("");
+  const [backgroundTolerance, setBackgroundTolerance] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [zoomOrigin, setZoomOrigin] = useState("center center");
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -165,7 +168,7 @@ export default function Home() {
     if (!future.length) return;
     setHistory(h => [...h, svg].slice(-40)); setSvg(future[0]); setFuture(f => f.slice(1)); setSelectedId("");
   }
-  function recolor(oldColor: string, newColor: string) {
+  function mergePaletteColors(source: string, target: string) {\n    if (!source || !target || source === target) return;\n    commit(editSvg(svg, doc => doc.querySelectorAll(selector).forEach(n => {\n      const fill = n.getAttribute("fill") || n.closest("[fill]")?.getAttribute("fill");\n      if (fill?.toLowerCase() === source.toLowerCase()) n.setAttribute("fill", target);\n    })));\n    setMergeSource(""); setMergeTarget("");\n  }\n  function recolor(oldColor: string, newColor: string) {
     commit(editSvg(svg, doc => doc.querySelectorAll(selector).forEach(n => {
       if ((n.getAttribute("fill") || n.closest("[fill]")?.getAttribute("fill")) === oldColor) n.setAttribute("fill", newColor);
     })));
@@ -179,7 +182,7 @@ export default function Home() {
     commit(editSvg(svg, doc => doc.querySelector('[data-av-id="' + selectedId + '"]')?.remove()));
     setSelectedId("");
   }
-  function moveSelected(dx: number, dy: number) {
+  function transformSelected(value: string) {\n    if (!selectedId) return;\n    commit(editSvg(svg, doc => { const n = doc.querySelector(`[data-av-id="${selectedId}"]`); if (n) n.setAttribute("transform", ((n.getAttribute("transform") || "") + " " + value).trim()); }));\n  }\n  function moveSelected(dx: number, dy: number) {
     if (!selectedId) return;
     commit(editSvg(svg, doc => {
       const n = doc.querySelector('[data-av-id="' + selectedId + '"]');
@@ -200,7 +203,7 @@ export default function Home() {
       n.setAttribute("stroke-linecap", style === "round" ? "round" : "butt");
     })));
   }
-  function download() {
+  async function exportPng() {\n    if (!svg) return;\n    try {\n      const response = await fetch("/api/export/png", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ svg, scale: 3 }) });\n      if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.error || "PNG export failed."); }\n      const blob = await response.blob(); const url = URL.createObjectURL(blob);\n      const a = document.createElement("a"); a.href = url; a.download = (file?.name.replace(/\\.[^.]+$/, "") || "artwork") + "-vector-3x.png"; a.click();\n      window.setTimeout(() => URL.revokeObjectURL(url), 1500);\n    } catch (e) { setError(e instanceof Error ? e.message : "PNG export failed."); }\n  }\n  function download() {
     if (!svg) return;
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
     const a = document.createElement("a"); a.href = url;
@@ -290,7 +293,7 @@ export default function Home() {
       <div className="editor-toolbar">
         <div className="view-tabs"><button className={view==="compare"?"active":""} onClick={() => setView("compare")} disabled={!file}>Compare</button><button className={view==="vector"?"active":""} onClick={() => setView("vector")} disabled={!svg}>Vector</button><button className={view==="outlines"?"active":""} onClick={() => setView("outlines")} disabled={!svg}>Outlines</button></div>
         <div className="zoom-tools"><button title="Zoom out" onClick={() => setZoom(z => Math.max(.1, +(z-.1).toFixed(2)))} disabled={!svg}><ZoomOut size={17}/></button><span>{Math.round(zoom*100)}%</span><button title="Zoom in" onClick={() => setZoom(z => Math.min(5, +(z+.1).toFixed(2)))} disabled={!svg}><ZoomIn size={17}/></button><button title="Fit to screen" onClick={fitToScreen} disabled={!svg}><Maximize size={16}/></button><button title="Actual size" onClick={() => setZoom(1)} disabled={!svg}>1:1</button></div>
-        <div className="toolbar-spacer"/><button className="primary-btn toolbar-vectorize" onClick={vectorize} disabled={busy}>{busy ? <><LoaderCircle size={14}/> Processing…</> : <><Sparkles size={14}/> Vectorize</>}</button><button className="download-toolbar" onClick={download} disabled={!svg}><ArrowDownToLine size={15}/> Download SVG</button>
+        <div className="toolbar-spacer"/><button className="primary-btn toolbar-vectorize" onClick={vectorize} disabled={busy}>{busy ? <><LoaderCircle size={14}/> Processing…</> : <><Sparkles size={14}/> Vectorize</>}</button><button className="download-toolbar" onClick={download} disabled={!svg}><ArrowDownToLine size={15}/> SVG</button><button className="download-toolbar" onClick={exportPng} disabled={!svg}>PNG 3×</button>
       </div>
 
       <div className="editor-layout">
@@ -298,13 +301,13 @@ export default function Home() {
           <div className="sidebar-title">Refine result</div>
           <div className="sidebar-scroll">
             {panelButton("background", "Background", ImageIcon)}
-            {panel==="background" && <div className="panel-content"><p>Set the preview background or remove pure white vector shapes.</p><div className="background-options"><button className={bg==="checker"?"selected":""} onClick={() => setBg("checker")}>Transparent</button><button className={bg==="white"?"selected":""} onClick={() => setBg("white")}>White</button><button className={bg==="black"?"selected":""} onClick={() => setBg("black")}>Black</button></div><button className="panel-action" onClick={removeWhite} disabled={!svg}>Remove white shapes</button><small>Only exact white fills are removed. Inspect before export.</small></div>}
+            {panel==="background" && <div className="panel-content"><p>Set the preview background or remove pure white vector shapes.</p><div className="background-options"><button className={bg==="checker"?"selected":""} onClick={() => setBg("checker")}>Transparent</button><button className={bg==="white"?"selected":""} onClick={() => setBg("white")}>White</button><button className={bg==="black"?"selected":""} onClick={() => setBg("black")}>Black</button></div><label className="setting-label" htmlFor="bg-tolerance"><span>White tolerance</span><output>{backgroundTolerance}</output></label><input id="bg-tolerance" className="setting-range" type="range" min="0" max="80" value={backgroundTolerance} onChange={e => setBackgroundTolerance(Number(e.target.value))}/><button className="panel-action" onClick={removeWhite} disabled={!svg}>Remove white / near-white</button><small>Higher tolerance removes more off-white shapes. Undo is available.</small></div>}
             {panelButton("palette", "Palette", Palette)}
-            {panel==="palette" && <div className="panel-content"><p>Change every region using a color, or recolor only the selected shape.</p>{palette.length ? palette.map(c => <div className="palette-row" key={c}><i className="swatch" style={{background:c}}/><code>{c}</code><input type="color" aria-label={"Replace "+c} value={/^#[0-9a-f]{6}$/i.test(c)?c:"#808080"} onChange={e => recolor(c,e.target.value)}/></div>) : <small>Palette appears after vectorization.</small>}{selected && <div className="selected-color"><label>Selected shape color</label><input type="color" value={/^#[0-9a-f]{6}$/i.test(selected.fill)?selected.fill:"#808080"} onChange={e => recolorSelected(e.target.value)}/></div>}</div>}
+            {panel==="palette" && <div className="panel-content"><p>Change every region using a color, or recolor only the selected shape.</p>{palette.length ? palette.map(c => <div className="palette-row" key={c}><i className="swatch" style={{background:c}}/><code>{c}</code><input type="color" aria-label={"Replace "+c} value={/^#[0-9a-f]{6}$/i.test(c)?c:"#808080"} onChange={e => recolor(c,e.target.value)}/></div>) : <small>Palette appears after vectorization.</small>}{selected && <div className="selected-color"><label>Selected shape color</label><input type="color" value={/^#[0-9a-f]{6}$/i.test(selected.fill)?selected.fill:"#808080"} onChange={e => recolorSelected(e.target.value)}/></div>}{palette.length > 1 && <div className="palette-merge"><strong>Merge colors</strong><select aria-label="Source color" value={mergeSource} onChange={e => setMergeSource(e.target.value)}><option value="">Source color</option>{palette.map(c => <option key={c} value={c}>{c}</option>)}</select><select aria-label="Target color" value={mergeTarget} onChange={e => setMergeTarget(e.target.value)}><option value="">Keep this color</option>{palette.filter(c => c !== mergeSource).map(c => <option key={c} value={c}>{c}</option>)}</select><button className="panel-action" disabled={!mergeSource || !mergeTarget} onClick={() => mergePaletteColors(mergeSource,mergeTarget)}>Merge selected colors</button></div>}</div>}
             {panelButton("regions", "Regions", Layers3)}
             {panel==="regions" && <div className="panel-content"><p>{shapes.length} SVG shapes found. Select one to edit.</p><div className="region-list">{shapes.slice(0,300).map((s,i) => <button key={s.id} className={selectedId===s.id?"chosen":""} onClick={() => setSelectedId(s.id)}><i className="swatch tiny" style={{background:s.fill}}/>{s.tag} {i+1}<small>#{s.id}</small></button>)}</div>{shapes.length>300 && <small>Showing first 300 shapes.</small>}</div>}
             {panelButton("geometry", "Geometry", Shapes)}
-            {panel==="geometry" && <div className="panel-content"><p>Select a region, then move or delete it.</p><div className="nudge-grid"><span/><button disabled={!selectedId} onClick={() => moveSelected(0,-1)}>↑</button><span/><button disabled={!selectedId} onClick={() => moveSelected(-1,0)}>←</button><button disabled={!selectedId} onClick={() => moveSelected(0,1)}>↓</button><button disabled={!selectedId} onClick={() => moveSelected(1,0)}>→</button></div><button className="panel-action danger" disabled={!selectedId} onClick={deleteSelected}><Trash2 size={13}/> Delete selected shape</button><small>Move uses SVG coordinate units. Use Undo to reverse edits.</small></div>}
+            {panel==="geometry" && <div className="panel-content"><p>Select a region, then move or delete it.</p><div className="nudge-grid"><span/><button disabled={!selectedId} onClick={() => moveSelected(0,-1)}>↑</button><span/><button disabled={!selectedId} onClick={() => moveSelected(-1,0)}>←</button><button disabled={!selectedId} onClick={() => moveSelected(0,1)}>↓</button><button disabled={!selectedId} onClick={() => moveSelected(1,0)}>→</button></div><div className="geometry-actions"><button disabled={!selectedId} onClick={() => transformSelected("rotate(5)")}>Rotate +5°</button><button disabled={!selectedId} onClick={() => transformSelected("scale(1.05)")}>Scale +5%</button><button disabled={!selectedId} onClick={() => transformSelected("scale(0.95)")}>Scale −5%</button></div><button className="panel-action danger" disabled={!selectedId} onClick={deleteSelected}><Trash2 size={13}/> Delete selected shape</button><small>Move uses SVG coordinate units. Use Undo to reverse edits.</small></div>}
             {panelButton("corners", "Corners", ScanLine)}
             {panel==="corners" && <div className="panel-content"><p>Change line joins on the SVG shapes.</p><div className="background-options vertical"><button className={cornerStyle==="round"?"selected":""} onClick={() => setCorners("round")}>Round</button><button className={cornerStyle==="miter"?"selected":""} onClick={() => setCorners("miter")}>Sharp / Miter</button><button className={cornerStyle==="bevel"?"selected":""} onClick={() => setCorners("bevel")}>Bevel</button></div><small>Changes stroke joins only; does not redraw path geometry.</small></div>}
           </div>
