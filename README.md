@@ -19,8 +19,11 @@ A web-based raster-to-vector application focused on editable SVG output.
 - VTracer-powered SVG conversion endpoint
 - Compare, Vector, and Outlines views
 - Zoom in, zoom out, fit-to-screen, and 1:1 controls
-- SVG shape selection and region list\n- 3× PNG export through Sharp in addition to editable SVG
-- Palette recoloring and manual source-to-target color merging\n- Configurable near-white vector-shape removal\n- Selected-shape rotate and scale transforms
+- SVG shape selection and region list
+- 3× PNG export through Sharp in addition to editable SVG
+- Palette recoloring and manual source-to-target color merging
+- Configurable near-white vector-shape removal
+- Selected-shape rotate and scale transforms
 - Delete selected shape and move selected shape with nudge controls
 - Preview background choices and exact-white SVG shape removal
 - Corner join controls, undo/redo history, and SVG download
@@ -83,7 +86,8 @@ Current development is focused exclusively on improving the vector engine. Scree
 
 - [Vector Engine Architecture](docs/MASTER_ENGINE_ARCHITECTURE.md)
 - [বাংলা Vector Development Roadmap](docs/MASTER_ENGINE_ROADMAP_BN.md)
-- [Vector V1 Scope and Acceptance Criteria](docs/V1_SCOPE.md)\n- [Professional Vector Studio Architecture and Feature Status](docs/PRO_VECTOR_STUDIO_ARCHITECTURE.md)
+- [Vector V1 Scope and Acceptance Criteria](docs/V1_SCOPE.md)
+- [Professional Vector Studio Architecture and Feature Status](docs/PRO_VECTOR_STUDIO_ARCHITECTURE.md)
 
 ## License
 
