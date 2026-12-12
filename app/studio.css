@@ -357,3 +357,38 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline-color:#5
 }
 .setting-switches input:disabled { opacity:.4; cursor:not-allowed; }
 .setting-switches label:has(input:disabled) { opacity:.55; cursor:not-allowed; }
+
+
+/* Palette merge and direct geometry transform controls */
+.palette-merge {
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  margin-top:12px;
+  padding-top:11px;
+  border-top:1px solid rgba(137,169,210,.18);
+}
+.palette-merge strong { color:#e6f2ff; font-size:10px; }
+.palette-merge select,.geometry-actions button {
+  width:100%;
+  min-height:31px;
+  padding:6px 8px;
+  border:1px solid #365267;
+  border-radius:6px;
+  color:#e3f0f7;
+  background:#172b3b;
+  font-size:10px;
+}
+.palette-merge .panel-action { min-height:32px; }
+.geometry-actions {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px;
+  margin:8px 0;
+}
+.geometry-actions button { cursor:pointer; }
+.geometry-actions button:disabled { opacity:.4; cursor:not-allowed; }
+.editor-toolbar .download-toolbar { white-space:nowrap; }
+@media(max-width:520px) {
+  .editor-toolbar .download-toolbar { font-size:9px; }
+}
