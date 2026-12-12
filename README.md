@@ -12,15 +12,15 @@ A web-based raster-to-vector application focused on editable SVG output.
 - Polygon curve fitting for straighter logo/graphic edges; spline fitting remains available for photos
 - Adjustable geometry smoothness, denoise, color merge and small-detail preservation controls
 - Palette-based color reduction before tracing
-- Configurable near-identical SVG fill-color merging after tracing
+- Perceptual CIE Lab Delta-E SVG fill-color merging with rare-region protection
 - PNG, JPEG, and WebP upload (20 MB application limit)
 - Logo, graphic and photo tracing presets
 - Adjustable color count, detail, speckle reduction, and tracing corner settings
 - VTracer-powered SVG conversion endpoint
 - Compare, Vector, and Outlines views
 - Zoom in, zoom out, fit-to-screen, and 1:1 controls
-- SVG shape selection and region list
-- Palette recoloring for matching fills and selected shapes
+- SVG shape selection and region list\n- 3× PNG export through Sharp in addition to editable SVG
+- Palette recoloring and manual source-to-target color merging\n- Configurable near-white vector-shape removal\n- Selected-shape rotate and scale transforms
 - Delete selected shape and move selected shape with nudge controls
 - Preview background choices and exact-white SVG shape removal
 - Corner join controls, undo/redo history, and SVG download
@@ -31,7 +31,7 @@ The API auto-orients the uploaded raster, optionally applies a 3×3 median filte
 
 ## Editor limitations
 
-The editor modifies the generated SVG in the browser session. It does not yet provide freehand path-node editing, drag-to-move, grouping, multi-select, true background segmentation, or geometry reconstruction. The Corners panel changes SVG stroke joins only; it does not regenerate Bézier curves. Fit-to-screen is calculated from the SVG dimensions and canvas viewport.
+The editor modifies the generated SVG in the browser session. It does not yet provide freehand path-node editing, drag-to-move, grouping, multi-select, true background segmentation, topology-aware region splitting, shared-boundary repair, or geometry reconstruction. The Corners panel changes SVG stroke joins only; it does not regenerate Bézier curves. EPS, PDF and DXF export are not yet implemented. Fit-to-screen is calculated from the SVG dimensions and canvas viewport.
 
 ## Tech stack
 
@@ -83,7 +83,7 @@ Current development is focused exclusively on improving the vector engine. Scree
 
 - [Vector Engine Architecture](docs/MASTER_ENGINE_ARCHITECTURE.md)
 - [বাংলা Vector Development Roadmap](docs/MASTER_ENGINE_ROADMAP_BN.md)
-- [Vector V1 Scope and Acceptance Criteria](docs/V1_SCOPE.md)
+- [Vector V1 Scope and Acceptance Criteria](docs/V1_SCOPE.md)\n- [Professional Vector Studio Architecture and Feature Status](docs/PRO_VECTOR_STUDIO_ARCHITECTURE.md)
 
 ## License
 
