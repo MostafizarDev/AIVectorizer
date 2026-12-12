@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { convertBuffer, type Options } from "@visioncortex/vtracer";
 import sharp from "sharp";
 import { parseVectorSettings } from "@/lib/vector-engine/settings";
+import { buildPaletteMap } from "@/lib/vector-engine/palette";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -128,32 +129,17 @@ export async function POST(request: NextRequest) {
 
 function mergeSimilarFills(svg: string, strength: number, keepSmallDetails: boolean) {
   if (strength <= 0) return { svg, mergedCount: 0 };
-  const matches = Array.from(svg.matchAll(/<[^>]+\sfill=["'](#[0-9a-fA-F]{6})["'][^>]*>/g));
+  const matches = Array.from(svg.matchAll(/<[^>]+\\sfill=["'](#[0-9a-fA-F]{6})["'][^>]*>/g));
   const counts = new Map<string, number>();
   for (const match of matches) {
     const color = match[1].toLowerCase();
     counts.set(color, (counts.get(color) || 0) + 1);
   }
-  const ranked = Array.from(counts, ([color, count]) => ({ color, count, rgb: hexToRgb(color) }))
-    .sort((a, b) => b.count - a.count);
-  if (ranked.length < 2) return { svg, mergedCount: 0 };
-  const threshold = 5 + strength * (keepSmallDetails ? 0.48 : 1.05);
-  const representatives: typeof ranked = [];
-  const replacements = new Map<string, string>();
-  for (const item of ranked) {
-    let nearest: (typeof ranked)[number] | undefined;
-    let nearestDistance = Number.POSITIVE_INFINITY;
-    for (const candidate of representatives) {
-      const distance = colorDistance(item.rgb, candidate.rgb);
-      if (distance < nearestDistance) { nearestDistance = distance; nearest = candidate; }
-    }
-    const isTinyRegion = item.count <= Math.max(1, Math.floor(ranked[0].count * 0.015));
-    const mayMerge = nearest && nearestDistance <= threshold && (!keepSmallDetails || !isTinyRegion) && item.count < ranked[0].count;
-    if (mayMerge && nearest) replacements.set(item.color, nearest.color);
-    else representatives.push(item);
-  }
+  // Delta-E 76 is perceptual (CIE Lab); the slider controls the accepted
+  // color difference rather than raw RGB distance.
+  const replacements = buildPaletteMap(counts, 1 + strength * 0.42, keepSmallDetails);
   let mergedCount = 0;
-  const output = svg.replace(/(\sfill=)(["'])(#[0-9a-fA-F]{6})\2/g,
+  const output = svg.replace(/(\\sfill=)(["'])(#[0-9a-fA-F]{6})\\2/g,
     (whole, prefix: string, quote: string, color: string) => {
       const replacement = replacements.get(color.toLowerCase());
       if (!replacement) return whole;
@@ -161,22 +147,4 @@ function mergeSimilarFills(svg: string, strength: number, keepSmallDetails: bool
       return prefix + quote + replacement + quote;
     });
   return { svg: output, mergedCount };
-}
-
-function colorDistance(a: [number, number, number], b: [number, number, number]) {
-  const rMean = (a[0] + b[0]) / 2;
-  const r = a[0] - b[0], g = a[1] - b[1], bl = a[2] - b[2];
-  return Math.sqrt(
-    (2 + rMean / 256) * r * r +
-    4 * g * g +
-    (2 + (255 - rMean) / 256) * bl * bl
-  );
-}
-
-function hexToRgb(hex: string): [number, number, number] {
-  return [
-    Number.parseInt(hex.slice(1, 3), 16),
-    Number.parseInt(hex.slice(3, 5), 16),
-    Number.parseInt(hex.slice(5, 7), 16)
-  ];
 }
