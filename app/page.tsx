@@ -1,10 +1,11 @@
 "use client";
 
-import { ChangeEvent, DragEvent, MouseEvent, WheelEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, DragEvent, MouseEvent, PointerEvent as ReactPointerEvent, WheelEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownToLine, CloudUpload, WandSparkles, ZoomIn, ZoomOut, Maximize, Undo2, Redo2, Palette, Layers3, Image as ImageIcon, Shapes, ScanLine, Trash2, Sparkles, LoaderCircle, RotateCcw, ShieldCheck } from "lucide-react";
 
 type Panel = "background" | "palette" | "regions" | "geometry" | "corners";
 type View = "compare" | "vector" | "outlines";
+type VectorMode = "logo" | "graphic" | "photo";
 const selector = "path,polygon,polyline,rect,circle,ellipse";
 const accepted = ["image/png", "image/jpeg", "image/webp"];
 
@@ -33,9 +34,11 @@ function readShapes(svg: string) {
 export default function Home() {
   const inputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const panStartRef = useRef<{ pointerId: number; x: number; y: number; originX: number; originY: number } | null>(null);
+  const suppressClickRef = useRef(false);
   const [file, setFile] = useState<File | null>(null);
   const [sourceUrl, setSourceUrl] = useState("");
-  const [mode, setMode] = useState("graphic");
+  const [mode, setMode] = useState<VectorMode>("graphic");
   const [colors, setColors] = useState(24);
   const [upscale, setUpscale] = useState(2);
   const [mergeStrength, setMergeStrength] = useState(22);
@@ -51,6 +54,9 @@ export default function Home() {
   const [selectedId, setSelectedId] = useState("");
   const [zoom, setZoom] = useState(1);
   const [zoomOrigin, setZoomOrigin] = useState("center center");
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [spacePressed, setSpacePressed] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
   const [bg, setBg] = useState("checker");
   const [cornerStyle, setCornerStyle] = useState("round");
   const [busy, setBusy] = useState(false);
@@ -58,9 +64,44 @@ export default function Home() {
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl); }, [sourceUrl]);
+
+  useEffect(() => {
+    const isTyping = (target: EventTarget | null) => {
+      const element = target as HTMLElement | null;
+      return !!element?.closest?.("input, textarea, select, [contenteditable='true']");
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || isTyping(event.target)) return;
+      event.preventDefault(); setSpacePressed(true);
+    };
+    const onKeyUp = (event: KeyboardEvent) => { if (event.code === "Space") setSpacePressed(false); };
+    const onWindowBlur = () => { setSpacePressed(false); setIsPanning(false); panStartRef.current = null; };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onWindowBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onWindowBlur);
+    };
+  }, []);
   const shapes = useMemo(() => { try { return readShapes(svg); } catch { return []; } }, [svg]);
   const palette = useMemo(() => Array.from(new Set(shapes.map(s => s.fill).filter(c => c !== "none"))), [shapes]);
   const selected = shapes.find(s => s.id === selectedId);
+
+  function changeVectorMode(next: VectorMode) {
+    setMode(next);
+    if (next === "logo") {
+      setColors(16);
+      setMergeStrength(0);
+    } else if (next === "photo") {
+      setColors(48);
+      setMergeStrength(12);
+    } else {
+      setColors(24);
+      setMergeStrength(22);
+    }
+  }
 
   function commit(next: string) {
     if (!next || next === svg) return;
@@ -94,14 +135,17 @@ export default function Home() {
       const processedSize = response.headers.get("X-AV-Processed-Dimensions") || "—";
       const scaleUsed = response.headers.get("X-AV-Upscale-Factor") || "—";
       const mergedColors = response.headers.get("X-AV-Colors-Merged") || "0";
-      setProcessInfo("Source " + originalSize + " → enhanced " + processedSize + " · " + scaleUsed + "× resampling · " + mergedColors + " fill instances merged");
+      const pathCount = response.headers.get("X-AV-Vector-Paths") || "—";
+      const shapeCount = response.headers.get("X-AV-Vector-Shapes") || "—";
+      const outputColors = response.headers.get("X-AV-Vector-Colors") || "—";
+      setProcessInfo("Source " + originalSize + " → enhanced " + processedSize + " · " + scaleUsed + "× resampling · " + pathCount + " paths · " + shapeCount + " shapes · " + outputColors + " colors · " + mergedColors + " fills merged");
       const next = annotate(await response.text());
       const testUrl = URL.createObjectURL(new Blob([next], { type: "image/svg+xml" }));
       try {
         const image = new Image();
         await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error("SVG preview failed to load.")); image.src = testUrl; });
       } finally { URL.revokeObjectURL(testUrl); }
-      setSvg(next); setHistory([]); setFuture([]); setView("vector"); setZoom(1); setSelectedId("");
+      setSvg(next); setHistory([]); setFuture([]); setView("vector"); setZoom(1); setPan({ x: 0, y: 0 }); setSelectedId("");
     } catch (e) { setError(e instanceof Error ? e.message : "Vectorization failed."); }
     finally { setBusy(false); }
   }
@@ -171,6 +215,7 @@ export default function Home() {
     setZoom(z => Math.max(0.1, Math.min(5, Number((z * factor).toFixed(3)))));
   }
   function fitToScreen() {
+    setPan({ x: 0, y: 0 }); setZoomOrigin("center center");
     if (!svg || !canvasRef.current) { setZoom(1); return; }
     try {
       const root = parse(svg).documentElement;
@@ -183,10 +228,28 @@ export default function Home() {
     } catch { setZoom(1); }
   }
   function reset() {
-    setFile(null); setSvg(""); setHistory([]); setFuture([]); setError(""); setSelectedId(""); setZoom(1); setProcessInfo("");
+    setFile(null); setSvg(""); setHistory([]); setFuture([]); setError(""); setSelectedId(""); setZoom(1); setPan({ x: 0, y: 0 }); setProcessInfo("");
     setSourceUrl(old => { if (old) URL.revokeObjectURL(old); return ""; });
   }
+  function startPan(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!(spacePressed || e.button === 1)) return;
+    e.preventDefault();
+    panStartRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, originX: pan.x, originY: pan.y };
+    suppressClickRef.current = true; setIsPanning(true); e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function movePan(e: ReactPointerEvent<HTMLDivElement>) {
+    const start = panStartRef.current;
+    if (!start || start.pointerId !== e.pointerId) return;
+    setPan({ x: start.originX + e.clientX - start.x, y: start.originY + e.clientY - start.y });
+  }
+  function stopPan(e: ReactPointerEvent<HTMLDivElement>) {
+    if (panStartRef.current?.pointerId !== e.pointerId) return;
+    panStartRef.current = null; setIsPanning(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+  }
   function selectShape(e: MouseEvent<HTMLDivElement>) {
+    if (suppressClickRef.current) { suppressClickRef.current = false; return; }
     const target = e.target as Element;
     const shape = target.closest?.("[data-av-id]");
     setSelectedId(shape?.getAttribute("data-av-id") || "");
@@ -243,19 +306,50 @@ export default function Home() {
 
         <section className="editor-canvas-area">
           {!file ? <div className={"upload-zone editor-upload "+(dragging?"dragging":"")} onDragOver={e => {e.preventDefault();setDragging(true);}} onDragLeave={() => setDragging(false)} onDrop={onDrop}><div className="upload-icon"><CloudUpload size={27}/></div><h3>Drop your image here</h3><p>PNG, JPG or WebP · Up to 20 MB</p><button className="primary-btn" onClick={() => inputRef.current?.click()}>Choose image</button></div> :
-            <div ref={canvasRef} className={"editor-canvas "+bg} onClick={selectShape} onWheel={zoomAtPointer}>
-              {view==="compare" ? <div className="compare-panes"><div><span className="canvas-label">Original</span><img src={sourceUrl} alt="Original artwork" style={{transform:"scale("+zoom+")",transformOrigin:zoomOrigin}}/></div><div><span className="canvas-label">Vector</span>{svg ? <div className="svg-stage" style={{transform:"scale("+zoom+")",transformOrigin:zoomOrigin}} dangerouslySetInnerHTML={{__html:renderedSvg}}/> : <div className="empty-vector">Vectorize image to see result</div>}</div></div> :
-              svg ? <div className={"svg-stage "+(view==="outlines"?"outlines":"")} style={{transform:"scale("+zoom+")"}} dangerouslySetInnerHTML={{__html:renderedSvg}}/> : <div className="empty-vector">Click Vectorize image to create SVG.</div>}
+            <div ref={canvasRef} className={"editor-canvas "+bg+(isPanning?" is-panning":"")+(spacePressed?" space-pan-ready":"")} onClick={selectShape} onWheel={zoomAtPointer} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={stopPan} onPointerCancel={stopPan}>
+              {view==="compare" ? <div className="compare-panes" style={{transform:"translate("+pan.x+"px,"+pan.y+"px)"}}><div><span className="canvas-label">Original</span><img src={sourceUrl} alt="Original artwork" style={{transform:"scale("+zoom+")",transformOrigin:zoomOrigin}}/></div><div><span className="canvas-label">Vector</span>{svg ? <div className="svg-stage" style={{transform:"scale("+zoom+")",transformOrigin:zoomOrigin}} dangerouslySetInnerHTML={{__html:renderedSvg}}/> : <div className="empty-vector">Vectorize image to see result</div>}</div></div> :
+              svg ? <div className={"svg-stage "+(view==="outlines"?"outlines":"")} style={{transform:"translate("+pan.x+"px,"+pan.y+"px) scale("+zoom+")"}} dangerouslySetInnerHTML={{__html:renderedSvg}}/> : <div className="empty-vector">Click Vectorize image to create SVG.</div>}
+              {svg && <div className="pan-hint"><kbd>Space</kbd> + drag to move · Scroll to zoom</div>}
             </div>}
           {busy && <div className="processing-overlay"><LoaderCircle className="spin" size={22}/> Vectorizing artwork…</div>}
           {error && <div className="error editor-error">{error}</div>}
           <div className="canvas-status"><span>{svg ? shapes.length+" shapes" : "No vector yet"}</span><span>{selected ? "Selected "+selected.tag+" #"+selected.id : "Click a vector shape to select it"}</span><span>{Math.round(zoom*100)}%</span></div>
         </section>
+
+        <aside className="settings-sidebar">
+          <div className="settings-tabs"><span className="settings-tab active"><Sparkles size={14}/> Vector settings</span><span className="settings-tab muted"><ShieldCheck size={14}/> Image info</span></div>
+          <div className="settings-section">
+            <div className="settings-section-heading"><strong>Vector mode</strong><span>Choose a profile</span></div>
+            <div className="mode-cards">
+              <button className={mode==="logo"?"selected":""} onClick={() => changeVectorMode("logo")}><Layers3 size={19}/><b>Logo</b><small>Clean edges</small></button>
+              <button className={mode==="graphic"?"selected":""} onClick={() => changeVectorMode("graphic")}><ImageIcon size={19}/><b>Graphic</b><small>Balanced</small></button>
+              <button className={mode==="photo"?"selected":""} onClick={() => changeVectorMode("photo")}><Shapes size={19}/><b>Photo</b><small>More tones</small></button>
+            </div>
+          </div>
+          <div className="settings-section settings-controls">
+            <div className="settings-section-heading"><strong>Color & detail</strong><span>Fine-tune output</span></div>
+            <label className="setting-label" htmlFor="side-colors"><span>Color count</span><output>{colors}</output></label>
+            <input className="setting-range" id="side-colors" type="range" min="2" max="64" value={colors} onChange={e => setColors(Number(e.target.value))}/>
+            <label className="setting-label" htmlFor="side-detail"><span>Detail level</span><output>{detail}%</output></label>
+            <input className="setting-range" id="side-detail" type="range" min="0" max="100" value={detail} onChange={e => setDetail(Number(e.target.value))}/>
+            <label className="setting-label" htmlFor="side-speckle"><span>Noise reduction</span><output>{speckle}</output></label>
+            <input className="setting-range" id="side-speckle" type="range" min="0" max="20" value={speckle} onChange={e => setSpeckle(Number(e.target.value))}/>
+            <label className="setting-label" htmlFor="side-merge"><span>Merge small colors</span><output>{mergeStrength}</output></label>
+            <input className="setting-range" id="side-merge" type="range" min="0" max="80" value={mergeStrength} onChange={e => setMergeStrength(Number(e.target.value))}/>
+            <label className="setting-label" htmlFor="side-upscale"><span>Enhancement upscale</span></label>
+            <select className="setting-select" id="side-upscale" value={upscale} onChange={e => setUpscale(Number(e.target.value))}><option value={1}>1× · Original size</option><option value={2}>2× · Recommended</option><option value={3}>3× · Maximum detail</option></select>
+            <label className="setting-label" htmlFor="side-corner"><span>Tracing corners</span></label>
+            <select className="setting-select" id="side-corner" value={corner} onChange={e => setCorner(e.target.value)}><option value="sharp">Sharp</option><option value="medium">Balanced</option><option value="smooth">Smooth</option></select>
+          </div>
+          <div className="settings-section settings-tips"><strong><ShieldCheck size={15}/> Quick tip</strong><p>Start with the recommended mode. Increase detail for complex artwork, or reduce colors for simpler logos.</p></div>
+          <button className="settings-run-button" onClick={vectorize} disabled={busy}>{busy ? <><LoaderCircle size={16}/> Processing…</> : <><Sparkles size={16}/> Vectorize image</>}</button>
+          <button className="settings-reset-button" onClick={reset}><RotateCcw size={13}/> Clear workspace</button>
+        </aside>
       </div>
 
       {processInfo && <div className="process-info minimal-process-info">{processInfo}</div>}
       <details className="card settings editor-settings minimal-settings"><summary>Advanced settings</summary><div className="settings-heading"><div><h2>Vectorization settings</h2></div><button className="secondary-btn" onClick={reset}><RotateCcw size={13}/> Clear workspace</button></div>
-        <div className="settings-grid"><div className="control"><div className="control-top">Mode</div><div className="mode-switch full"><button className={mode==="graphic"?"active":""} onClick={() => setMode("graphic")}>Graphic</button><button className={mode==="photo"?"active":""} onClick={() => setMode("photo")}>Photo</button></div></div>
+        <div className="settings-grid"><div className="control"><div className="control-top">Mode</div><div className="mode-switch full"><button className={mode==="logo"?"active":""} onClick={() => changeVectorMode("logo")}>Logo</button><button className={mode==="graphic"?"active":""} onClick={() => changeVectorMode("graphic")}>Graphic</button><button className={mode==="photo"?"active":""} onClick={() => changeVectorMode("photo")}>Photo</button></div></div>
           <div className="control"><div className="control-top"><label htmlFor="upscale">Enhancement upscale</label><output>{upscale}×</output></div><select id="upscale" value={upscale} onChange={e => setUpscale(Number(e.target.value))}><option value={1}>1× · Original size</option><option value={2}>2× · Recommended</option><option value={3}>3× · Maximum detail</option></select><small className="control-hint">Upscaling improves resampling quality, not lost source detail.</small></div>
           <div className="control"><div className="control-top"><label htmlFor="merge">Merge small colors</label><output>{mergeStrength}</output></div><input id="merge" type="range" min="0" max="80" value={mergeStrength} onChange={e => setMergeStrength(Number(e.target.value))}/><small className="control-hint">Higher values merge more small color regions into the main palette. Main colors are preserved.</small></div>
           <div className="control"><div className="control-top"><label htmlFor="colors">Color count</label><output>{colors}</output></div><input id="colors" type="range" min="2" max="64" value={colors} onChange={e => setColors(Number(e.target.value))}/></div>
