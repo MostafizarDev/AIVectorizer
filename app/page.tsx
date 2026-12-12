@@ -168,7 +168,15 @@ export default function Home() {
     if (!future.length) return;
     setHistory(h => [...h, svg].slice(-40)); setSvg(future[0]); setFuture(f => f.slice(1)); setSelectedId("");
   }
-  function mergePaletteColors(source: string, target: string) {\n    if (!source || !target || source === target) return;\n    commit(editSvg(svg, doc => doc.querySelectorAll(selector).forEach(n => {\n      const fill = n.getAttribute("fill") || n.closest("[fill]")?.getAttribute("fill");\n      if (fill?.toLowerCase() === source.toLowerCase()) n.setAttribute("fill", target);\n    })));\n    setMergeSource(""); setMergeTarget("");\n  }\n  function recolor(oldColor: string, newColor: string) {
+  function mergePaletteColors(source: string, target: string) {
+    if (!source || !target || source === target) return;
+    commit(editSvg(svg, doc => doc.querySelectorAll(selector).forEach(n => {
+      const fill = n.getAttribute("fill") || n.closest("[fill]")?.getAttribute("fill");
+      if (fill?.toLowerCase() === source.toLowerCase()) n.setAttribute("fill", target);
+    })));
+    setMergeSource(""); setMergeTarget("");
+  }
+  function recolor(oldColor: string, newColor: string) {
     commit(editSvg(svg, doc => doc.querySelectorAll(selector).forEach(n => {
       if ((n.getAttribute("fill") || n.closest("[fill]")?.getAttribute("fill")) === oldColor) n.setAttribute("fill", newColor);
     })));
@@ -182,7 +190,11 @@ export default function Home() {
     commit(editSvg(svg, doc => doc.querySelector('[data-av-id="' + selectedId + '"]')?.remove()));
     setSelectedId("");
   }
-  function transformSelected(value: string) {\n    if (!selectedId) return;\n    commit(editSvg(svg, doc => { const n = doc.querySelector(`[data-av-id="${selectedId}"]`); if (n) n.setAttribute("transform", ((n.getAttribute("transform") || "") + " " + value).trim()); }));\n  }\n  function moveSelected(dx: number, dy: number) {
+  function transformSelected(value: string) {
+    if (!selectedId) return;
+    commit(editSvg(svg, doc => { const n = doc.querySelector(`[data-av-id="${selectedId}"]`); if (n) n.setAttribute("transform", ((n.getAttribute("transform") || "") + " " + value).trim()); }));
+  }
+  function moveSelected(dx: number, dy: number) {
     if (!selectedId) return;
     commit(editSvg(svg, doc => {
       const n = doc.querySelector('[data-av-id="' + selectedId + '"]');
@@ -190,9 +202,18 @@ export default function Home() {
     }));
   }
   function removeWhite() {
+    const tolerance = backgroundTolerance;
     commit(editSvg(svg, doc => doc.querySelectorAll(selector).forEach(n => {
-      const c = (n.getAttribute("fill") || "").toLowerCase().replace(/\s/g, "");
-      if (["white", "#fff", "#ffffff", "rgb(255,255,255)"].includes(c)) n.remove();
+      const raw = (n.getAttribute("fill") || n.closest("[fill]")?.getAttribute("fill") || "").toLowerCase().replace(/\s/g, "");
+      let rgb: number[] | null = null;
+      const hex = /^#([0-9a-f]{6})$/i.exec(raw);
+      const short = /^#([0-9a-f]{3})$/i.exec(raw);
+      const functional = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(raw);
+      if (hex) rgb = [parseInt(hex[1].slice(0,2),16),parseInt(hex[1].slice(2,4),16),parseInt(hex[1].slice(4,6),16)];
+      else if (short) rgb = short[1].split("").map(ch => parseInt(ch+ch,16));
+      else if (functional) rgb = functional.slice(1).map(Number);
+      const isNearWhite = rgb ? Math.min(...rgb) >= 255 - tolerance : raw === "white";
+      if (isNearWhite) n.remove();
     })));
     setSelectedId("");
   }
@@ -203,7 +224,17 @@ export default function Home() {
       n.setAttribute("stroke-linecap", style === "round" ? "round" : "butt");
     })));
   }
-  async function exportPng() {\n    if (!svg) return;\n    try {\n      const response = await fetch("/api/export/png", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ svg, scale: 3 }) });\n      if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.error || "PNG export failed."); }\n      const blob = await response.blob(); const url = URL.createObjectURL(blob);\n      const a = document.createElement("a"); a.href = url; a.download = (file?.name.replace(/\\.[^.]+$/, "") || "artwork") + "-vector-3x.png"; a.click();\n      window.setTimeout(() => URL.revokeObjectURL(url), 1500);\n    } catch (e) { setError(e instanceof Error ? e.message : "PNG export failed."); }\n  }\n  function download() {
+  async function exportPng() {
+    if (!svg) return;
+    try {
+      const response = await fetch("/api/export/png", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ svg, scale: 3 }) });
+      if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.error || "PNG export failed."); }
+      const blob = await response.blob(); const url = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = url; a.download = (file?.name.replace(/\\.[^.]+$/, "") || "artwork") + "-vector-3x.png"; a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (e) { setError(e instanceof Error ? e.message : "PNG export failed."); }
+  }
+  function download() {
     if (!svg) return;
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
     const a = document.createElement("a"); a.href = url;
