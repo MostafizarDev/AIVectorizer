@@ -1,163 +1,151 @@
-# AIVectorizer — Professional Vector Engine Architecture
+# Master Graphics Engine — Architecture
 
-**Development focus:** Vector Engine first.  
-**Screen-print separation:** Explicitly deferred until the vector engine is stable.
+**Status:** Architecture baseline (not an implementation claim)  
+**Target:** Professional web application  
+**Base repository:** AIVectorizer  
+**Strategy:** Preserve the current vectorizer and extend it through modular processing packages.
 
-## 1. Existing repository baseline
+## 1. Repository audit baseline
 
-The project currently uses:
-- Next.js App Router, React 19, TypeScript and Tailwind CSS 4.
-- Sharp for image orientation, resampling and palette preparation.
-- `@visioncortex/vtracer` WebAssembly package for SVG tracing.
-- A browser workspace for compare/vector/outlines preview and basic SVG region editing.
+The current repository already contains:
 
-The current vectorization route runs in the Node.js Next.js runtime. It is not yet a fully client-side worker pipeline.
+- Next.js App Router, React 19, TypeScript, Tailwind CSS 4.
+- `@visioncortex/vtracer` WebAssembly package and a `POST /api/vectorize` route.
+- Sharp-based orientation, Lanczos resampling, palette reduction and image preparation.
+- Graphic/photo presets, configurable colors/detail/speckle/corner settings.
+- Browser-side SVG preview and editing: fill recoloring, shape selection, delete, nudge, undo/redo, background preview and SVG download.
+- A 20 MB upload limit and a 4096 px maximum processing side in the current vectorization route.
 
-## 2. Product objective
+Known current limitations documented in the repository:
 
-Build a reliable professional raster-to-vector workflow for:
-- Logos and brand marks.
-- Flat illustrations and multi-color graphics.
-- Line art and monochrome artwork.
-- Stylized photo vectorization.
+- Vectorization runs in a Node.js Next.js API route, not fully in a browser worker.
+- The editor does not yet offer true Bézier node editing, grouping, multi-select, drag-to-move or geometry reconstruction.
+- No screen-print separation, halftone, underbase, trapping or print-production export pipeline is present in the audited files.
 
-Do not promise perfect vector reconstruction for every input. Results depend on source resolution, compression, transparency, texture, color complexity and the selected tracing profile.
+## 2. Architecture principles
 
-## 3. Vector-first processing architecture
+1. Preserve existing working vectorization behavior while adding new modules.
+2. Keep UI, domain logic, processing algorithms and export code separate.
+3. Make processing deterministic and testable wherever possible.
+4. Keep original image data immutable; every operation produces a new result or document state.
+5. Use browser workers for CPU-heavy client-side tasks so the UI remains responsive.
+6. Do not move everything to Rust/WASM prematurely. Start with typed TypeScript modules and existing VTracer WASM; introduce custom Rust/WASM only after profiling identifies a bottleneck or a browser-compatible native implementation is justified.
+7. Treat print parameters as calibrated production settings, not universal promises. Mesh, ink, substrate, press, exposure and dot gain affect results.
 
-```text
-Upload & Validation
-       |
-       v
-Image Metadata + Quality Analysis
-       |
-       v
-Orientation / Resize / Color Normalization
-       |
-       v
-Mode-specific Palette Preparation
-       |
-       v
-Vector Tracing Adapter (VTracer initially)
-       |
-       v
-SVG Validation + Geometry Statistics
-       |
-       v
-Path / Region Optimization
-       |
-       v
-Interactive SVG Workspace
-       |
-       v
-SVG Export + Compatibility Validation
-```
-
-## 4. Processing profiles
-
-### Logo
-- Preserve flat color boundaries.
-- No photo sharpening or dithering by default.
-- Preserve small brand colors by default.
-- Favor precise corners and higher path precision.
-- Keep color count configurable.
-
-### Graphic
-- Balanced palette reduction and shape reconstruction.
-- Avoid edge sharpening that can create fringe regions.
-- Tunable detail, speckle and corner behavior.
-
-### Photo
-- Photo-oriented VTracer preset.
-- Controlled sharpening and dithering.
-- More colors and layered reconstruction.
-- Lower path simplification when detail is important.
-
-Profiles are starting points, not guaranteed optimal settings for every image.
-
-## 5. Code boundaries
-
-Target structure:
+## 3. Proposed system
 
 ```text
-app/
-  api/vectorize/route.ts       # HTTP validation and orchestration
-  page.tsx                     # Workspace UI
-lib/
-  vector-engine/
-    settings.ts                # Validated profile/settings contract
-    image-analysis.ts          # Future metadata/quality analysis
-    image-preparation.ts       # Future preparation pipeline
-    svg-validation.ts          # Future SVG validation
-    svg-statistics.ts          # Future path/shape/color metrics
-    optimization/              # Future path and region optimization
+apps/
+  web/                       # Next.js application and workspace UI
+packages/
+  document-model/             # Artwork, layer, channel and operation types
+  image-core/                 # Decode, dimensions, masks, transforms, color utilities
+  vector-engine/              # VTracer adapter, palette prep, SVG analysis/optimization
+  separation-engine/          # Spot, index and CMYK channel generation
+  halftone-engine/            # AM first; FM/hybrid later
+  print-production/           # Underbase, choke/spread, trapping, registration
+  export-engine/              # SVG, PNG, TIFF, PDF export adapters
+  shared-ui/                  # Reusable UI controls and panels
 workers/
-  vector.worker.ts             # Future browser worker adapter
+  image.worker.ts             # Worker protocol and CPU-heavy image operations
 tests/
+  fixtures/                   # Licensed/reference test artwork
   vector/
-    fixtures/
-    settings/
-    pipeline/
+  separation/
+  halftone/
+  export/
 docs/
 ```
 
-Keep route handlers thin. Processing logic should be reusable without importing React or Next.js. Avoid a premature rewrite: extract existing behavior incrementally and preserve current outputs with regression fixtures.
+This is a target structure. Move existing files incrementally; do not perform a large risky rewrite in one commit.
 
-## 6. SVG quality and diagnostics
+## 4. Runtime boundaries
 
-Track more than file size. Useful diagnostics include:
-- Path count and total shape count.
-- Distinct fill colors.
-- SVG byte size.
-- Empty or degenerate paths where detectable.
-- Tiny isolated regions.
-- Excessive node/path complexity.
-- Source dimensions and effective resampling scale.
+### Browser
+- Workspace, canvas, selection, layer/channel visibility, preview and local project state.
+- Web Workers for operations that can run client-side.
+- IndexedDB for optional local project persistence.
+- File System Access API only as progressive enhancement; always retain download fallback.
 
-Metrics are diagnostic signals, not a single universal quality score. A detailed illustration can legitimately contain many paths.
+### Next.js server
+- Optional fallback for workloads that exceed browser memory or unsupported browser capabilities.
+- Strict file validation, size limits, rate limiting and request timeouts.
+- No permanent upload storage by default.
 
-## 7. Editing model
+### Processing core
+- Typed input/output contracts independent of React and Next.js.
+- Each algorithm returns structured metadata, warnings and output artifacts.
+- Version every preset and algorithm configuration for reproducibility.
 
-Keep the original raster immutable. The generated SVG is a separate document. Editing operations should be non-destructive and represented in history.
+## 5. Shared document model
 
-Future editor capabilities:
-- Layer/region visibility and ordering.
-- Multi-select and grouping.
-- Transform handles.
-- Bézier node editing.
-- Compound path and hole handling.
-- Background segmentation and mask refinement.
+A project should contain:
+- Source asset metadata (name, MIME type, pixel dimensions, checksum).
+- Color space and profile metadata when available.
+- Ordered layers with visibility, opacity and blend metadata.
+- Vector objects or raster masks as appropriate.
+- Separation channels with ink name, color preview, plate bitmap, angle, frequency and dot shape.
+- Operation history and engine/preset version.
+- Export settings and validation warnings.
 
-## 8. Performance strategy
+Do not store huge image buffers in React state. Keep binary assets in worker-managed memory or IndexedDB and pass IDs/transferable buffers.
 
-Current server-side VTracer path remains the compatibility baseline. Before moving it to Web Workers:
-1. Benchmark representative images.
-2. Measure memory and latency.
-3. Confirm a browser-targeted WASM build and package behavior.
-4. Define transferable input/output buffers.
-5. Add cancellation and progress reporting.
-6. Keep a fallback path for unsupported browsers.
+## 6. Vector engine
 
-Do not claim browser-only processing until the worker implementation is shipped and tested.
+Initial implementation:
+- Preserve current VTracer adapter and Sharp preparation pipeline.
+- Extract parameter normalization and image preparation into testable modules.
+- Add structured warnings for likely poor input quality, palette reduction and output complexity.
+- Add SVG validation, path/shape statistics and export tests.
 
-## 9. Export strategy
+Later:
+- Background/foreground masks, improved segmentation, editable path operations and optional custom Rust/WASM geometry algorithms.
 
-- SVG: primary editable output.
-- PNG: preview/raster output with explicit dimensions and transparency.
-- PDF/EPS: investigate and validate against target applications before exposing.
-- Native Adobe Illustrator .AI generation is not a V1 promise.
+## 7. Separation engine
 
-Every export should preserve aspect ratio, include valid dimensions and be tested in browsers plus at least one vector editor.
+Implement as independent stages:
+1. Decode and normalize source.
+2. Choose color strategy: spot, index or process.
+3. Generate color masks/plates.
+4. Apply ink ordering and optional garment/substrate settings.
+5. Generate underbase/highlight masks when selected.
+6. Apply choke/spread and trapping.
+7. Generate halftone plates.
+8. Validate dimensions, alignment, plate count and export metadata.
+
+Initial supported methods should be Spot and Index. Add CMYK after color conversion and plate behavior are validated. Simulated process is a later milestone because it requires more sophisticated color/ink modeling.
+
+## 8. Halftone and print production
+
+Start with deterministic AM halftone:
+- Explicit output pixel dimensions and physical size.
+- LPI, angle, dot shape and threshold controls.
+- Stable channel origin and registration.
+- Documented sampling and antialiasing behavior.
+
+FM/stochastic and hybrid screens are later work. Do not expose unsupported controls as if they already work.
+
+Underbase, choke/spread and trapping must operate on masks/plates and be tested at final output resolution. Include preview warnings where a setting may close fine gaps or remove narrow details.
+
+## 9. Export contracts
+
+- SVG: editable vector document.
+- PNG: preview and transparent plate raster.
+- TIFF: high-resolution plate output; validate bit depth, compression, alpha and dimensions.
+- PDF: production sheet with page size, plate placement, registration and metadata.
+- EPS: optional compatibility export after external application validation.
+- Native AI authoring is not a V1 promise.
+
+Every export must preserve intended physical dimensions and report effective DPI.
 
 ## 10. Quality gates
 
-- Unit tests for settings and processing helpers.
-- Golden image fixtures for logo, flat graphic, line art and photo.
-- Regression comparison after algorithm changes.
-- Browser tests for upload, process, preview, edit and download.
-- Performance tests for file size, dimensions, latency and memory.
-- Manual review in Illustrator or Inkscape.
+Every algorithm needs:
+- Unit tests for edge cases and parameter bounds.
+- Golden-image fixtures with expected output.
+- Determinism checks where applicable.
+- Dimension and alignment assertions.
+- Performance and memory benchmarks.
+- Manual print validation for production-critical changes.
 
-## 11. Deferred modules
-
-Screen-print spot/index/CMYK separation, halftone, underbase, choke/spread, trapping and production sheets are outside this development branch. They will be designed after the Vector Engine reaches a stable, tested release.
+A successful HTTP response is not proof of print quality. Validate exported plates in actual prepress/RIP software and on press before claiming production readiness.
